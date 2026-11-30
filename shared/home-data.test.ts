@@ -109,7 +109,7 @@ test('the Files tree marks a row that a diagram stands for and a folder above it
   assert.ok(inDiagrams(paths, 'README.md'));
   assert.ok(!inDiagrams(paths, 'later.txt'));
 
-  // A diagram that draws on a repo diagram ("of") links to it while the map holds it as its "before" has it; a wider diagram with no "of" names it by its own id.
+  // A diagram that draws on a repo diagram ("of") links to it while the map holds it as its "before" has it.
   const STOP = 'flowchart TD\n  ask["Ask to stop"]';
   const map = testMap();
   map.diagrams.push({ id: 'stop-repo', kind: 'flow', title: 'How the app stops', mermaid: STOP, parent: 'top', file: 'src/app.py' });
@@ -124,7 +124,6 @@ test('the Files tree marks a row that a diagram stands for and a folder above it
   assert.deepEqual(onHome({ of: 'stop-repo', before: STOP }), { 'stop-flow': { id: 'stop-repo', title: 'How the app stops' } });
   assert.deepEqual(onHome({ of: 'stop-repo', before: 'flowchart TD\n  ask["Ask"]' }), { 'stop-flow': { id: 'stop-repo', title: 'How the app stops', again: true } });
   assert.deepEqual(onHome({ of: 'stop-gone', before: STOP }), { 'stop-flow': { again: true } });
-  assert.deepEqual(onHome({ id: 'stop-repo', broad: true }), { 'stop-repo': { id: 'stop-repo', title: 'How the app stops' } });
 });
 
 test('Home: the press starts the app that Apostil started last in this repo, from the map runs and the runs for a comment (the order itself: shared/map-app.test.ts)', () => {

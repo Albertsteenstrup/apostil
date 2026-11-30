@@ -33,6 +33,6 @@ The helper tools `map_overview` and `find_in_map` give the same as steps 1 and 2
 
 The owner reviews with these notes and diagrams. When you use them, your picture of the code matches his. You also spend less context on code that your task does not touch.
 
-## Broader diagrams and a change
+## Diagrams and a change
 
-A change draws on the diagrams of the repo, never on new ones. Find the repo diagram of the code first, and draw on it. At the end of a task, the skill `apostil-describe-change` asks you which broader diagrams your change alters. Use this skill to find them: `apostil diagrams --path <folder>` lists the diagram titles for each folder that you changed, and `apostil diagram <id>` opens each repo diagram that your change touches.
+A change draws on the diagrams of the repo, never on new ones. Find the repo diagram of the code first, and draw on it: `apostil diagrams --path <folder>` lists the diagram titles for each folder that you changed, and `apostil diagram <id>` opens each one. Apostil shows on the diagrams of the map which nodes a change touches, from their paths; no agent writes that.

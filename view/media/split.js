@@ -10,7 +10,9 @@
 const SPLIT = 1040; // from this width of the tab the diagram page is two halves
 const FILES_SPLIT = 800; // from this width of the tab "Diffs" has the list of files beside the file
 const HALF_LEAST = 420; // the least width of a half
-const LIST_WIDTH = 300; // the list of closed rows beside the file on "Diffs"
+const LIST_WIDTH = 300; // the list of closed rows beside the file on "Diffs", until he drags its edge
+const LIST_LEAST = 180; // the least width of that list when he drags it
+const LIST_WIDTH_KEY = 'apostil.filesWidth';
 // The two choices, each of its own: the code beside a diagram ("Hide code"), and the list of files beside the file of "Diffs" ("Hide files").
 const HIDDEN_KEYS = { code: 'apostil.codeHidden', files: 'apostil.filesHidden' };
 
@@ -60,6 +62,54 @@ const Split = {
   controls(view, all = false, half = 'code') {
     view.querySelector('.half.right').classList.add('ctl');
     view.insertAdjacentHTML('beforeend', `<div class="dctl">${all ? this.allHtml(false) : ''}${this.hideHtml(half)}</div>`);
+  },
+
+  /** The width of the list of files on "Diffs": the width he dragged it to, which lasts as "Hide files" does, or LIST_WIDTH. */
+  listWidth() {
+    let width = kept.filesWidth;
+    if (width === undefined) try { width = Number(localStorage.getItem(LIST_WIDTH_KEY)) || undefined; } catch { /* no storage */ }
+    return width ?? LIST_WIDTH;
+  },
+
+  /**
+   * A handle on the edge between the list of files and the file of "Diffs": a drag sets the width of the list, and the file takes the rest
+   * (it keeps HALF_LEAST). A double click gives the list its first width again. While the drag goes on, the view has the class "dragging";
+   * `dropped` hears its end, and the end of a double click.
+   */
+  dragEdge(view, dropped) {
+    const edge = html('<div class="split-edge" title="Drag to change the width. Double-click: first width."></div>');
+    view.append(edge);
+    const set = (width) => {
+      const most = view.clientWidth - HALF_LEAST - 16; // 16: the gap of the grid
+      width = Math.round(Math.max(LIST_LEAST, Math.min(most, width)));
+      view.style.gridTemplateColumns = `${width}px minmax(0,1fr)`;
+      return width;
+    };
+    const save = (width) => {
+      keep({ filesWidth: width });
+      try { localStorage.setItem(LIST_WIDTH_KEY, String(width)); } catch { /* no storage: the width lasts while the page is open */ }
+    };
+    edge.addEventListener('pointerdown', (event) => {
+      if (event.button !== 0) return;
+      event.preventDefault();
+      edge.setPointerCapture(event.pointerId);
+      edge.classList.add('on');
+      view.classList.add('dragging');
+      const left = view.getBoundingClientRect().left;
+      let width = this.listWidth();
+      const move = (moved) => { width = set(moved.clientX - left); };
+      const up = () => {
+        edge.removeEventListener('pointermove', move);
+        edge.classList.remove('on');
+        view.classList.remove('dragging');
+        save(width);
+        dropped();
+      };
+      edge.addEventListener('pointermove', move);
+      edge.addEventListener('pointerup', up, { once: true });
+      edge.addEventListener('pointercancel', up, { once: true });
+    });
+    edge.addEventListener('dblclick', () => { save(set(LIST_WIDTH)); dropped(); });
   },
 
   hideHtml: (half = 'code') => `<a class="codeswitch" data-half="${half}" data-to="hide">Hide ${half}</a>`,
@@ -718,7 +768,11 @@ function diffsPage(into, list) {
   }
 
   // A new width of the half (the tab): the file is drawn again for it, in cards or in marks, with the same line at its top.
+  // Not while he drags the edge of the list: the file is drawn once, when the drag ends (resized).
   new ResizeObserver(() => {
+    if (!into.parentElement?.classList.contains('dragging')) redraw();
+  }).observe(into);
+  function redraw() {
     if (!into.isConnected || !now || !into.clientWidth || now.width === into.clientWidth) return;
     queue(async () => {
       const was = now;
@@ -728,7 +782,7 @@ function diffsPage(into, list) {
       const one = (now = await draw(was.path));
       if (one.shown?.view) one.shown.scroller.scrollTop = one.shown.view.box.offsetTop + one.shown.view.list.top(row);
     });
-  }).observe(into);
+  }
 
   const order = App.order();
   const first = App.page.files.some((file) => file.path === Split.diffsFile) ? Split.diffsFile : order[0] ?? App.page.files[0]?.path;
@@ -742,6 +796,19 @@ function diffsPage(into, list) {
       const next = files[index < 0 ? (direction > 0 ? 0 : files.length - 1) : index + direction];
       return next && show(next, 1);
     }),
+    /** The arrow keys, Page Up and Page Down, Home and End, and Space: they scroll the file that shows, wherever the focus is on the page. */
+    scroll(key, shift) {
+      const scroller = now?.shown?.scroller;
+      if (!scroller) return false;
+      const page = scroller.clientHeight * 0.9;
+      const by = { ArrowDown: 40, ArrowUp: -40, PageDown: page, PageUp: -page, ' ': shift ? -page : page }[key];
+      if (key === 'Home' || key === 'End') scroller.scrollTop = key === 'Home' ? 0 : scroller.scrollHeight;
+      else if (by) scroller.scrollBy({ top: by });
+      else return false;
+      return true;
+    },
+    /** The drag of the edge of the list ended: the file is drawn again for its new width. */
+    resized: redraw,
     /** A file picked in the list of files: at its first change. */
     toPath: (path) => queue(() => show(path, 1)),
     /** The place of the file that shows: its current change, or only its path. */
@@ -835,6 +902,224 @@ function joinOf(right, view, path) {
     show: (g) => join.point(find(g)),
     rest: join.rest,
     pin: (g) => join.pin(find(g), true),
+  };
+}
+
+/**
+ * "Map" of a change: a diagram of the repo map at the right, each node with the lines that the change adds and removes in its paths, and at the left
+ * the steps, grouped by node: each note of its files, then each of its files that no note names, then the files that no node holds.
+ * The step that shows has its diff under it. A click on a node goes to its first step; a double click goes into its area, or into its part.
+ */
+async function mapWalkthrough(tabs, view, diagram) {
+  let stepIndex = 0;
+  const diffCache = new Map();
+
+  const loadDiff = async (path) => {
+    if (!diffCache.has(path)) diffCache.set(path, (await ask(`diff:${path}`)) ?? []);
+    return diffCache.get(path);
+  };
+
+  const buildSteps = () => {
+    const steps = [];
+    const coveredFiles = new Set();
+    for (const nodeId of diagram.touched) {
+      const diff = diagram.diffs[nodeId];
+      const nodeLabel = diagram.graph.nodes[nodeId] ?? nodeId;
+      for (const f of diff.files) coveredFiles.add(f);
+      const notes = App.page.notes.filter((note) => diff.files.includes(note.file));
+      for (const note of notes) steps.push({ kind: 'note', nodeId, nodeLabel, file: note.file, note, diff });
+      for (const path of diff.files) if (!notes.some((note) => note.file === path)) steps.push({ kind: 'file', nodeId, nodeLabel, file: path, diff });
+    }
+    const unmapped = App.page.files.filter((f) => !coveredFiles.has(f.path) && !App.page.checks?.generated?.includes(f.path));
+    if (unmapped.length) {
+      const uDiff = { added: unmapped.reduce((s, f) => s + f.added, 0), removed: unmapped.reduce((s, f) => s + f.removed, 0), files: unmapped.map((f) => f.path) };
+      for (const f of unmapped) steps.push({ kind: 'file', nodeId: '__outside', nodeLabel: 'Outside this diagram', file: f.path, diff: uDiff });
+    }
+    return steps;
+  };
+
+  const steps = buildSteps();
+  let diagHalf;
+  let railHalf;
+  if (Split.wide()) {
+    [diagHalf, railHalf] = Split.halves(view);
+    diagHalf.classList.add('mw-map-half');
+  } else {
+    view.innerHTML = '<div class="mw-stack-diag"></div><div class="mw-stack-rail"></div>';
+    [diagHalf, railHalf] = view.children;
+  }
+
+  const renderTabs = () => {
+    const active = steps[stepIndex];
+    const label = active ? esc(active.nodeLabel) : esc(diagram.title);
+    const total = steps.length;
+    const cur = total ? stepIndex + 1 : 0;
+    tabs.innerHTML = `<div class="mw-bar">`
+      + `<span class="nav"><a data-change="-1" title="Previous step (Alt+Up)">‹</a>`
+      + `<span>Step <b>${cur}</b> of <b>${total}</b> · <i>${label}</i></span>`
+      + `<a data-change="1" title="Next step (Alt+Down)">›</a>`
+      + `<span class="mw-kbd">Alt+↓ / ↑</span></span></div>`;
+  };
+
+  const snippetHtml = (lines, note) => {
+    if (!lines.length) return '<div class="mw-empty">No text diff lines.</div>';
+    let slice = [];
+    if (note?.lines) {
+      const [lo, hi] = [note.lines[0] - 3, note.lines[1] + 3];
+      slice = lines.filter((l) => l.line >= lo && l.line <= hi).slice(0, 16);
+    }
+    if (!slice.length) {
+      const firstChg = lines.findIndex((l) => l.sign !== ' ');
+      const start = Math.max(0, (firstChg >= 0 ? firstChg : 0) - 2);
+      slice = lines.slice(start, start + 14);
+    }
+    return `<div class="mw-diff">${slice.map((l) => {
+      const cls = l.sign === '+' ? 'add' : l.sign === '-' ? 'del' : 'ctx';
+      const sign = l.sign === '+' ? '+' : l.sign === '-' ? '−' : ' ';
+      return `<div class="mw-dl ${cls}"><span class="ln">${l.line}</span><span class="sg">${sign}</span><span class="tx">${esc(l.text)}</span></div>`;
+    }).join('')}</div>`;
+  };
+
+  const renderRail = async () => {
+    if (!steps.length) {
+      railHalf.innerHTML = '<div class="mw-rail"><div class="mw-empty">No changes for the nodes of this diagram.</div></div>';
+      return;
+    }
+    const groups = [];
+    const byNode = new Map();
+    steps.forEach((s, idx) => {
+      let grp = byNode.get(s.nodeId);
+      if (!grp) { grp = { nodeId: s.nodeId, nodeLabel: s.nodeLabel, diff: s.diff, items: [] }; byNode.set(s.nodeId, grp); groups.push(grp); }
+      grp.items.push({ ...s, idx });
+    });
+    const active = steps[stepIndex];
+    railHalf.innerHTML = `<div class="mw-rail">${groups.map((grp) => {
+      const isNodeActive = active?.nodeId === grp.nodeId;
+      const diffTxt = countsHtml(grp.diff) || plural(grp.diff.files.length, 'file');
+      return `<div class="mw-group"><div class="mw-group-head${isNodeActive ? ' active' : ''}" data-mw-node="${esc(grp.nodeId)}">`
+        + `<span>Node: ${esc(grp.nodeLabel)}</span><span>${diffTxt}</span></div>`
+        + grp.items.map((item) => {
+          const isAct = item.idx === stepIndex;
+          const fileMeta = App.page.files.find((f) => f.path === item.file);
+          if (item.kind === 'note') {
+            const badge = isAct ? '<span class="mw-badge active">Active step</span>'
+              : item.note.check ? '<span class="mw-badge warn">Check</span>'
+              : '<span class="mw-badge teal">Note</span>';
+            return `<div class="mw-card${isAct ? ' active' : ''}" data-mw-step="${item.idx}">`
+              + `<div class="mw-card-head"><div class="mw-card-title">${item.idx + 1}. ${esc(item.note.title)} ${badge}</div>`
+              + (item.note.text ? `<div class="mw-card-body">${esc(item.note.text)}</div>` : '')
+              + `<div class="mw-card-file"><a data-open-file="${esc(item.file)}">${esc(item.file)}</a> · ${esc(whereText(item.note))}</div></div>`
+              + (isAct ? `<div class="mw-diff-slot" data-mw-diff="${item.idx}"><div class="mw-empty">Loading diff…</div></div>` : '')
+              + `</div>`;
+          }
+          return `<div class="mw-card${isAct ? ' active' : ''}" data-mw-step="${item.idx}">`
+            + `<div class="mw-card-head"><div class="mw-card-title">${item.idx + 1}. <a data-open-file="${esc(item.file)}">${esc(baseName(item.file))}</a> ${countsHtml(fileMeta)}</div>`
+            + `<div class="mw-card-file">${esc(item.file)}</div></div>`
+            + (isAct ? `<div class="mw-diff-slot" data-mw-diff="${item.idx}"><div class="mw-empty">Loading diff…</div></div>` : '')
+            + `</div>`;
+        }).join('')
+        + `</div>`;
+    }).join('')}</div>`;
+
+    const activeEl = railHalf.querySelector('.mw-card.active');
+    if (activeEl) activeEl.scrollIntoView({ block: 'nearest' });
+
+    if (active) {
+      const slot = railHalf.querySelector(`[data-mw-diff="${stepIndex}"]`);
+      const lines = await loadDiff(active.file);
+      if (slot?.isConnected) slot.outerHTML = snippetHtml(lines, active.note);
+    }
+  };
+
+  let svgEl = null;
+  let stageWrap = null;
+  const paintSvg = () => {
+    if (!svgEl) return;
+    const activeNode = steps[stepIndex]?.nodeId;
+    for (const g of svgEl.querySelectorAll('g.node')) {
+      const id = nodeKey(g);
+      const diff = diagram.diffs[id];
+      g.classList.toggle('mw-dim', !diff);
+      g.classList.remove('d-add', 'd-del', 'd-both', 'mw-active');
+      if (diff) {
+        g.classList.add(diff.added && diff.removed ? 'd-both' : diff.added ? 'd-add' : 'd-del');
+        g.classList.add('go');
+      }
+      if (id === activeNode) g.classList.add('mw-active');
+    }
+    const activeEl = [...svgEl.querySelectorAll('g.node')].find((g) => nodeKey(g) === activeNode);
+    if (activeEl && stageWrap?.surface) stageWrap.surface.show(activeEl, true);
+  };
+
+  // A double click on a node goes one level down: into the diagram of its area, or else into the first part with a diagram that has one of its files.
+  const drill = (id) => {
+    const childId = diagram.children?.[id];
+    if (childId) return App.go({ level: 'map', diagram: childId });
+    const files = diagram.diffs[id].files;
+    const part = App.page.parts.find((p) => p.diagrams.length && p.files.some((f) => files.includes(f)));
+    if (part) App.go({ level: 'part', part: part.id, diagram: part.diagrams[0] });
+  };
+
+  const totalNodes = Object.keys(diagram.graph.nodes).length;
+  diagHalf.innerHTML = `<div class="mw-diag-wrap">`
+    + `<div class="mw-diag-head"><div><div class="mw-diag-title">${esc(diagram.title)}</div>`
+    + `<div class="mw-diag-sub">Same layout as Repo Map · Click a node to jump, double-click to drill down</div></div>`
+    + `<span class="mw-badge">${diagram.touched.length} of ${totalNodes} nodes touched</span></div>`
+    + `<div class="mw-stage"></div></div>`;
+  stageWrap = diagHalf.querySelector('.mw-stage');
+  svgEl = await drawMermaid(stageWrap, diagram.draw, undefined, diagram.schema, diagram.id);
+  markDiagram(stageWrap, diagram);
+  makeSurface(stageWrap, true, false, `map:${diagram.id}`);
+
+  if (svgEl) {
+    for (const g of svgEl.querySelectorAll('g.node')) {
+      const id = nodeKey(g);
+      if (!(id in diagram.diffs)) continue;
+      g.addEventListener('click', (event) => {
+        event.stopPropagation();
+        const first = steps.findIndex((s) => s.nodeId === id);
+        if (first >= 0) select(first);
+      });
+      g.addEventListener('dblclick', (event) => {
+        event.stopPropagation();
+        drill(id);
+      });
+    }
+  }
+
+  const select = async (nextIndex) => {
+    stepIndex = Math.max(0, Math.min(steps.length - 1, nextIndex));
+    renderTabs();
+    await renderRail();
+    paintSvg();
+  };
+
+  railHalf.addEventListener('click', (event) => {
+    if (event.target.closest('[data-open-file]')) return;
+    const card = event.target.closest('[data-mw-step]');
+    if (card) return select(Number(card.dataset.mwStep));
+    const head = event.target.closest('[data-mw-node]');
+    if (head) {
+      const first = steps.findIndex((s) => s.nodeId === head.dataset.mwNode);
+      if (first >= 0) select(first);
+    }
+  });
+
+  const ready = select(0);
+  return {
+    ready,
+    step: (direction) => select(stepIndex + direction),
+    stepFile: (direction) => {
+      const curFile = steps[stepIndex]?.file;
+      let idx = stepIndex + direction;
+      while (idx >= 0 && idx < steps.length && steps[idx].file === curFile) idx += direction;
+      if (idx >= 0 && idx < steps.length) select(idx);
+    },
+    toPath: (path) => {
+      const idx = steps.findIndex((s) => s.file === path);
+      if (idx >= 0) select(idx);
+    },
+    here: () => (steps[stepIndex] ? { path: steps[stepIndex].file, run: stepIndex } : null),
   };
 }
 

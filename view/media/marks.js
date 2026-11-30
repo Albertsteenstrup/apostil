@@ -631,7 +631,7 @@ const Marks = (() => {
     const placeOf = (thread) => thread[0].target.label ?? thread[0].target.kind;
     const generated = new Set(page.checks.generated);
     const kinds = {
-      'change-card': () => [{ kind: 'change-card', paths: page.files.map((file) => file.path), fields: { title: page.title, files: page.files.length, ...counts(page.files.map((file) => file.path)), checked: !!page.linksChecked, wider: page.diagrams.filter((one) => one.broad).length } }],
+      'change-card': () => [{ kind: 'change-card', paths: page.files.map((file) => file.path), fields: { title: page.title, files: page.files.length, ...counts(page.files.map((file) => file.path)), checked: !!page.linksChecked, map: page.mapDiagrams?.length ?? 0 } }],
       part: parts,
       'no-part': () => (page.checks.filesInNoPart.length ? [{ kind: 'no-part', paths: page.checks.filesInNoPart, fields: { files: page.checks.filesInNoPart.length } }] : []),
       'part-link': () => { const all = parts(); return page.links.map((link, at) => ({
@@ -644,8 +644,8 @@ const Marks = (() => {
       })),
       // A pull request with no stored change has no diagram: "Conversation", "Diffs". A change whose branch has a pull request (`hasPull`) opens at "Conversation" too.
       'change-view': () => (page.pullOnly ? ['conversation', 'diffs', 'diagram'] : page.branchOnly ? ['diffs', 'conversation'] : page.hasPull ? ['conversation', 'diagram', 'diffs'] : ['diagram', 'diffs', 'conversation']).map((id) => ({ kind: 'change-view', id, fields: { id } })),
-      'part-diagram': () => page.diagrams.filter((one) => !one.broad && one.part).map((diagram) => diagramThing(diagram, page)),
-      'part-step': () => page.diagrams.filter((one) => !one.broad && one.part).flatMap((diagram) => Object.values(stepThings(diagram, marks))),
+      'part-diagram': () => page.diagrams.filter((one) => one.part).map((diagram) => diagramThing(diagram, page)),
+      'part-step': () => page.diagrams.filter((one) => one.part).flatMap((diagram) => Object.values(stepThings(diagram, marks))),
       'comments-window': () => [{ kind: 'comments-window', fields: {} }],
       thread: () => threadsOf(page.remarks ?? []).map(threadThing),
       'open-point': () => (page.openPoints ?? []).map((point) => pointThing(point, page)),

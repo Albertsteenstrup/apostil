@@ -1053,7 +1053,7 @@ function thingsAt(diagrams, path, rows, run) {
     for (let index = run[0]; index <= run[1]; index++) if (holdsRow(rows, index, place)) return true;
     return false;
   });
-  const found = diagrams.filter((diagram) => !diagram.broad).flatMap((diagram) => {
+  const found = diagrams.flatMap((diagram) => {
     const codes = Object.entries(diagram.code ?? {});
     if (diagram.file !== path && !codes.some(([, code]) => code.places.some((place) => place.file === path))) return [];
     return [{ id: diagram.id, lit: codes.filter(([, code]) => holds(code)).map(([key]) => key), rank: diagram.kind === 'schema' && diagram.file === path ? 0 : 1 }];

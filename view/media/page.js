@@ -7,7 +7,7 @@ const PULLS_WAIT_MS = 1500; // how long a change that just opened waits for the 
 const App = {
   page: null,
   tab: null, // the file that this tab shows: a file tab of VS Code, or "?file=" when the page is a file in a browser
-  // view: "diagram", "diffs" or "code". level: "broad", "change" or "part". from: the part that drill up came from. at: the change of a file to start at.
+  // view: "diagram", "diffs" or "code". level: "map", "change" or "part". from: the part that drill up came from. at: the change of a file to start at.
   // lit: the nodes that a panel of the graphs page asked to light; for the change, the ids of its parts.
   // view "conversation": the conversation of a pull request; pull: the number of the pull request that he chose, when the branch has more than one.
   state: { view: 'diagram', level: 'change', part: null, diagram: null, from: null, file: null, lines: null, at: null, lit: null, pull: null },
@@ -108,7 +108,7 @@ const App = {
     return this.go({ view: 'diffs' });
   },
 
-  /** The view that the page shows, as a step of the path: the change, the diagram of a part, a wider diagram, or "Diffs". A file is not a step. */
+  /** The view that the page shows, as a step of the path: the change, the diagram of a part, a diagram of the map, or "Diffs". A file is not a step. */
   ownStep() {
     const { page, state } = this;
     const number = page.pullOnly?.number ?? this.pull()?.number;
@@ -120,8 +120,8 @@ const App = {
     if (state.view === 'conversation') return { ...at, go: { view: 'conversation', pull: number }, name: `Pull request #${number ?? ''}` };
     const part = state.level === 'part' && page.parts.find((candidate) => candidate.id === state.part);
     if (part) return { ...at, go: { level: 'part', part: part.id, diagram: state.diagram ?? part.diagrams[0], lit }, name: part.name };
-    const broad = state.level === 'broad' && broadOf(state);
-    if (broad) return { ...at, go: { level: 'broad', diagram: broad.id, lit }, name: broad.title };
+    const mapDiag = state.level === 'map' && (page.mapDiagrams?.find((one) => one.id === state.diagram) ?? page.mapDiagrams?.[0]);
+    if (mapDiag) return { ...at, go: { level: 'map', diagram: mapDiag.id, lit }, name: mapDiag.title };
     return { ...at, go: { level: 'change', lit }, name: page.title };
   },
 
@@ -221,10 +221,9 @@ const App = {
     const views = lookViews();
     if (!this.tab && !page.pullOnly && !page.branchOnly && state.view !== 'code' && views.length && !views.includes(state.view)) state.view = views[0];
     document.body.classList.toggle('file-tab', !!this.tab);
-    // The path that he followed; a file shown on the page (a removed one) is a bold name after it. The large view of a wider diagram has its title there.
+    // The path that he followed; a file shown on the page (a removed one) is a bold name after it. A diagram of the map has its title there.
     if (!this.tab) {
-      const broad = state.view === 'diagram' && state.level === 'broad' && broadOf(state);
-      Trail.show(document.getElementById('crumb'), this.ownStep(), { attrs: broad ? Places.attrs({ kind: 'diagram', diagram: broad.id }) : '', extra: state.view === 'code' ? baseName(state.file) : '', look: this.page?.look });
+      Trail.show(document.getElementById('crumb'), this.ownStep(), { extra: state.view === 'code' ? baseName(state.file) : '', look: this.page?.look });
     }
     document.getElementById('summary').innerHTML = this.tab ? '' : page.pullOnly ? pullOnlyLineHtml() : page.branchOnly ? branchLineHtml() : summaryHtml();
     focus = null; // a new drawing starts with no focus on a node (diagram-stage.js)
@@ -257,17 +256,18 @@ const App = {
       // "Diffs": one file with its notes, with a counter over every changed file; on a wide tab the list of the files stands at its left, as closed rows.
       tabs.innerHTML = `${Split.controlHtml('files')}<span class="nav"></span>`;
       const listed = Split.wanted('files');
-      this.diffs = listed ? diffsPage(...Split.halves(view, `${LIST_WIDTH}px minmax(0,1fr)`)) : diffsPage(Split.alone(view), null);
+      this.diffs = listed ? diffsPage(...Split.halves(view, `${Split.listWidth()}px minmax(0,1fr)`)) : diffsPage(Split.alone(view), null);
       if (listed) Split.controls(view, false, 'files'); // "Hide files" over the list, as "Hide code" over the code
+      if (listed) Split.dragEdge(view, () => this.diffs?.resized()); // he drags the edge between the list and the file
       await this.diffs.ready;
     } else if (state.level === 'part') {
       await drawPartView(tabs, view, page.parts.find((candidate) => candidate.id === state.part));
     } else if (state.level === 'change' && onlyPart()?.diagrams.length) {
       await drawPartView(tabs, view, onlyPart());
-    } else if (state.level === 'broad') {
-      const broad = broadOf(state);
-      tabs.innerHTML = repoHtml(broad);
-      await drawBroad(view, broad);
+    } else if (state.level === 'map') {
+      const md = page.mapDiagrams?.find((one) => one.id === state.diagram) ?? page.mapDiagrams?.[0];
+      if (md) this.diffs = await mapWalkthrough(tabs, view, md);
+      else { tabs.innerHTML = Split.controlHtml(); await drawSections(view, state.from); }
     } else if (Split.wanted()) {
       // The diagram of the change and the list of its diffs, closed; the keys step through the changes, and the graph follows them.
       tabs.innerHTML = `${Split.controlHtml()}<span class="nav">&nbsp;</span>`; // the counter fills it later; the line has its height from the start
@@ -308,7 +308,13 @@ function drawSwitch() {
   const views = lookViews();
   for (const view of views) document.querySelector('.switch').append(link(view));
   for (const view of ['diagram', 'diffs', 'conversation']) if (!views.includes(view)) link(view).hidden = true;
-  const shown = state.view === 'code' && !App.tab && onlyPart() ? 'diagram' : state.view; // the code of a change of one part is its first view
+  // "Map" comes last, after the views of the look, when the change touches a diagram of the repo map.
+  const showMap = !page.pullOnly && !page.branchOnly && (page.mapDiagrams?.length ?? 0) > 0;
+  link('map').hidden = !showMap;
+  document.querySelector('.switch').append(link('map'));
+  const shown = state.view === 'code' && !App.tab && onlyPart() ? 'diagram'
+    : state.view === 'diagram' && state.level === 'map' && showMap ? 'map'
+    : state.view; // the code of a change of one part is its first view
   document.querySelectorAll('.switch a').forEach((one) => one.classList.toggle('on', one.dataset.view === shown));
 }
 
@@ -408,9 +414,6 @@ function partDiagrams(part) {
     return words ? { ...diagram, named: Marks.fillWords(esc(words), thing.fields) } : diagram;
   });
 }
-
-/** The wider diagram that the large view shows. */
-const broadOf = (state) => App.page.diagrams.find((diagram) => diagram.id === state.diagram);
 
 const KIND_WORDS = { flow: 'flow', sequence: 'sequence', state: 'states', schema: 'schema' };
 
@@ -523,7 +526,12 @@ document.addEventListener('click', (event) => {
   if (view) {
     if (view.dataset.view === 'diffs') return App.showDiffs();
     if (view.dataset.view === 'conversation') return App.go({ view: 'conversation' });
-    return App.go({ level: App.state.level === 'part' ? 'part' : App.state.level === 'broad' ? 'broad' : 'change' });
+    if (view.dataset.view === 'map') {
+      const areas = (App.page.mapDiagrams ?? []).filter((d) => d.parent);
+      const chosen = areas.length === 1 ? areas[0] : App.page.mapDiagrams?.[0];
+      return chosen && App.go({ view: 'diagram', level: 'map', diagram: chosen.id });
+    }
+    return App.go({ level: App.state.level === 'part' ? 'part' : 'change' });
   }
   const home = target.closest('[data-home]');
   if (home) return Trail.take({ tab: 'home', diagram: home.dataset.home, lit: [], name: home.dataset.title }, true);
@@ -559,6 +567,8 @@ document.addEventListener('keydown', (event) => {
   else if (file && view === 'diagram' && Split.list) Split.list.step(file);
   else if (change && (view === 'diffs' || (view === 'diagram' && App.diffs))) App.diffs?.step(change);
   else if (change && (view === 'code' || Code.shown?.steps)) Code.step(change);
+  // On "Diffs" the plain scroll keys move the file, not the list beside it: the focus is often on the list after a click on a row.
+  else if (view === 'diffs' && !event.altKey && !event.target.closest?.('button, a[href], select') && App.diffs?.scroll?.(event.key, event.shiftKey)) { /* scrolled */ }
   else return;
   event.preventDefault();
 });

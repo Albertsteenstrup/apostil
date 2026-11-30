@@ -133,10 +133,9 @@ export const upper = (text: string): string => text.charAt(0).toUpperCase() + te
 
 /**
  * What the rule asks of a diagram of a part, in words that a writer can act on: each node and arrow has places or a reason,
- * after the fill-in, and a removed thing has removed lines. Empty when the diagram follows the rule. A wider diagram is left alone.
+ * after the fill-in, and a removed thing has removed lines. Empty when the diagram follows the rule.
  */
 export function missingCode(diagram: Diagram): string[] {
-  if (diagram.broad) return [];
   const { things } = thingsOf(diagram);
   const labels = labelsOf(diagram);
   const where = `Diagram "${diagram.id}"`;

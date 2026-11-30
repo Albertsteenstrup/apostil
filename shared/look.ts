@@ -25,7 +25,7 @@ const WINDOW_WIDTH = [240, 720]; // the narrowest and the widest window of the p
 const SIZES = ['small', 'normal', 'large'];
 const HEADS = ['arrow', 'none', 'dot']; // the end of an arrow
 const DIRECTIONS = ['right', 'down']; // a drawn process from left to right, or from top to bottom
-const LEVELS = ['map', 'process', 'wide', 'change', 'part', 'function']; // the levels of a panel of the graphs page
+const LEVELS = ['map', 'process', 'change', 'part', 'function']; // the levels of a panel of the graphs page
 const TYPES = ['flow', 'sequence', 'state', 'schema']; // the kinds of a diagram
 
 /**
@@ -255,10 +255,10 @@ export const LOOK_PARTS = {
     },
     // ----- the page of a change -----
     'change-card': {
-      what: 'the card of the change: its title, files and counts, whether its links were checked, the wider diagrams', area: 'change', name: 'card of the change',
+      what: 'the card of the change: its title, files and counts, whether its links were checked, the diagrams of the map that it touches', area: 'change', name: 'card of the change',
       slots: ['box', 'content'], takes: { box: ['color'], content: ['fields'] }, words: ['summary', 'header', 'total', 'size'],
-      fields: { title: 'text', files: 'count', added: 'count', removed: 'count', checked: 'yes', wider: 'count' },
-      example: { pick: { kind: 'change-card' }, content: { fields: ['title', 'files', 'wider'] } },
+      fields: { title: 'text', files: 'count', added: 'count', removed: 'count', checked: 'yes', map: 'count' },
+      example: { pick: { kind: 'change-card' }, content: { fields: ['title', 'files', 'map'] } },
     },
     part: {
       what: 'a part: a box with its name and files in the diagram of the change', area: 'change',

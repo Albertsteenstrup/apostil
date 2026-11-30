@@ -129,7 +129,7 @@ export function forFreshCheck(store: Store, folder: string, partId?: string, nam
     const start = symbol ? Math.max(0, lines.findIndex((line) => line.includes(symbol) && NAME_LINE.some((pattern) => pattern.test(line)))) : 0;
     return lines.slice(start, start + OLD_CODE_LINES).map((line, index) => `${start + index + 1}: ${line}`);
   };
-  const diagrams = (change.file.diagrams ?? []).filter((diagram) => diagram.before && !diagram.broad && (!partId || diagram.part === partId))
+  const diagrams = (change.file.diagrams ?? []).filter((diagram) => diagram.before && (!partId || diagram.part === partId))
     .map(({ id, kind, title, mermaid, before, file, symbol }) => ({ id, kind, title, mermaid, before, ...(file ? { file, oldCode: oldCode(file, symbol) } : {}) }));
   // Each node and arrow of each diagram of the part with its code (each place with its lines), or its reason, so the checker reads it against what the diagram says.
   const placeCode = (place: Place): string[] => {
@@ -142,7 +142,7 @@ export function forFreshCheck(store: Store, folder: string, partId?: string, nam
   // A place as the writer gave it (in a cell: the cell and the lines inside it), with its code.
   const written = ({ inCell, ...place }: Place) => ({ ...place, ...(inCell ? { lines: inCell.lines } : {}) });
   const codeOf = (code: ThingCode | undefined) => (code?.reason ? { reason: REASON_WORDS[code.reason] } : { places: (code?.places ?? []).map((place) => ({ ...written(place), code: placeCode(place) })) });
-  const things = (inCells.diagrams ?? []).filter((diagram) => !diagram.broad && (!partId || diagram.part === partId)).flatMap((diagram) => {
+  const things = (inCells.diagrams ?? []).filter((diagram) => (!partId || diagram.part === partId)).flatMap((diagram) => {
     const labels = labelsOf(diagram);
     return thingsOf(diagram).things.map((thing) => ({
       diagram: diagram.id, thing: thingWords(diagram.kind, thing, labels),

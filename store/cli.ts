@@ -153,7 +153,7 @@ function run(store: Store, command: string, [argument = '', ...more]: string[], 
       const change = changeOfFolder(store, folder);
       if (!change) return failed(NO_CHANGE);
       const named = [argument, ...more].filter(Boolean);
-      const ofParts = (change.file.diagrams ?? []).filter((diagram) => !diagram.broad).map((diagram) => diagram.id);
+      const ofParts = (change.file.diagrams ?? []).map((diagram) => diagram.id);
       const unknown = named.filter((id) => id !== 'links' && !ofParts.includes(id));
       if (!named.length || unknown.length) {
         return failed(`Name the diagrams of a part that you read (${ofParts.join(', ') || 'this change has none'}), or "links" for the links that leave your part.${unknown.length ? ` Not one of them: ${unknown.join(', ')}.` : ''}`);

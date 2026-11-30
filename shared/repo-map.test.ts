@@ -133,7 +133,7 @@ test('diagramsOf gives the diagrams of a file, a folder and a path in nothing, t
   const id = repoId(repo.folder);
   store.saveMap(id, repo.base, testMap());
   const file = testChangeFile();
-  file.diagrams!.push(diagram('wide-src', { tools: ['src/new_tool.py'] }), { ...diagram('tool-flow', {}), part: 'tool', nodePaths: undefined });
+  file.diagrams!.push({ ...diagram('tool-flow', {}), part: 'tool', nodePaths: undefined });
   store.saveChange({ repoId: id, folder: repo.folder, branch: 'feature', base: repo.base, head: repo.base, file, checks: checkChangeFile(repo.folder, repo.base, file) });
 
   // A file in a part, with a function diagram: the map, the change and the function diagram.
@@ -146,14 +146,14 @@ test('diagramsOf gives the diagrams of a file, a folder and a path in nothing, t
   assert.equal(app[2].line, 'Adds a stop function and a tool');
   assert.deepEqual(app[3].lit, ['ask', 'done']);
 
-  // The file of a node in a wide diagram, and in a part with a diagram of its own.
-  assert.deepEqual(diagramsOf(store, repo.folder, 'src/new_tool.py').map((entry) => entry.diagram?.id), ['top', 'code', 'wide-src', undefined, 'tool-flow']);
+  // The file of a part with a diagram of its own.
+  assert.deepEqual(diagramsOf(store, repo.folder, 'src/new_tool.py').map((entry) => entry.diagram?.id), ['top', 'code', undefined, 'tool-flow']);
 
   // A folder of a map node: the node of the top map, the nodes inside it, the parts and the function diagram.
   const src = diagramsOf(store, repo.folder, 'src');
-  assert.deepEqual(src.map((entry) => entry.level), ['map', 'map', 'wide', 'change', 'part', 'function']);
+  assert.deepEqual(src.map((entry) => entry.level), ['map', 'map', 'change', 'part', 'function']);
   assert.deepEqual(src[1].lit, ['app', 'tool']);
-  assert.deepEqual(src[3].lit, ['app', 'tool']);
+  assert.deepEqual(src[2].lit, ['app', 'tool']);
 
   assert.deepEqual(diagramsOf(store, repo.folder, 'nothing/here.txt'), []);
   store.close();
@@ -162,13 +162,13 @@ test('diagramsOf gives the diagrams of a file, a folder and a path in nothing, t
   {
     const store = tempStore();
     const id = repoId(repo.folder);
-    const save = (branch: string, title: string, nodePaths: Record<string, string[]>) => {
-      const file = { ...testChangeFile(), diagrams: [{ ...diagram('shared-id', nodePaths), title }] };
+    const save = (branch: string, title: string, path: string) => {
+      const file = { ...testChangeFile(), diagrams: [{ ...diagram('shared-id', {}), nodePaths: undefined, file: path, title }] };
       store.saveChange({ repoId: id, folder: repo.folder, branch, base: repo.base, head: repo.base, file, checks: checkChangeFile(repo.folder, repo.base, file) });
     };
-    save('older', 'Older', { x: ['src/app.py'] });
+    save('older', 'Older', 'src/app.py');
     for (const start = Date.now(); Date.now() === start;); // the saves need different times
-    save('newer', 'Newer', { x: ['README.md'] });
+    save('newer', 'Newer', 'README.md');
     const found = diagramsOf(store, repo.folder, 'src/app.py').filter((entry) => entry.diagram);
     assert.deepEqual(found, []);
     assert.deepEqual(diagramsOf(store, repo.folder, 'README.md').map((entry) => entry.line), ['Newer']);

@@ -1277,6 +1277,9 @@ a.srow:hover{background:var(--seg)}
 .split > .half.surface{border:1px solid var(--line);border-radius:8px}
 .split > .half.right{overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain;scrollbar-gutter:stable}
 .view > .alone{position:relative} /* the file of "Diffs" with no list beside it */
+/* the edge between the list of files and the file of "Diffs": a drag sets the width of the list */
+.split > .split-edge{grid-column:1;grid-row:1;justify-self:end;align-self:stretch;width:12px;margin-right:-14px;z-index:6;cursor:col-resize;touch-action:none}
+.split > .split-edge:hover,.split > .split-edge.on{background:linear-gradient(var(--teal),var(--teal)) center/2px 100% no-repeat}
 .split > .half.file-half{border:1px solid var(--line);border-radius:8px;background:var(--card)}
 :is(.file-half,.file-left) .fh{position:sticky;top:0;z-index:3;display:flex;flex-wrap:wrap;align-items:baseline;gap:10px;padding:6px 12px;background:var(--cardhead);border-bottom:1px solid var(--line);font:var(--code-weight) var(--code)/1.6 var(--mono)}
 :is(.file-half,.file-left) .fh a{min-width:0;overflow-wrap:anywhere}
@@ -1590,3 +1593,42 @@ body:where(.vscode-dark,.vscode-high-contrast:not(.vscode-high-contrast-light)){
 .mr-key i.mr-think{background:var(--ink)}.mr-key i.mr-command{background:var(--faint)}.mr-key i.mr-alone{background:color-mix(in srgb,var(--line) 45%,transparent)}
 .mr-key i.k-diagram{background:var(--kind-diagram)}.mr-key i.k-notes{background:var(--kind-notes)}.mr-key i.k-process{background:var(--kind-process)}.mr-key i.k-service{background:var(--kind-service)}.mr-key i.k-other{background:var(--kind-other)}
 .mr-win p{margin:0 0 2px;color:var(--muted)}
+
+/* "Map" of a change: the diagram of the repo map with the steps of the change beside it (mapWalkthrough in split.js) */
+.mw-bar{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.mw-bar .nav{position:static;padding:0;background:none}
+.mw-kbd{font:11px var(--mono);color:var(--muted);background:var(--seg);border:1px solid var(--line);border-radius:4px;padding:1px 5px}
+.mw-rail{padding:2px 4px 12px}
+.mw-group{margin-bottom:14px}
+.mw-group-head{display:flex;align-items:center;justify-content:space-between;padding:5px 10px;background:var(--cardhead);border:1px solid var(--line);border-radius:6px;font-size:var(--small);font-weight:600;margin-bottom:8px;cursor:pointer}
+.mw-group-head.active{border-color:var(--teal);background:var(--tealsoft);color:var(--tealink)}
+.mw-card{border:1px solid var(--line);border-radius:8px;overflow:hidden;background:var(--card);margin-bottom:8px;cursor:pointer}
+.mw-card.active{border-color:var(--teal);box-shadow:0 0 0 2px var(--tealsoft)}
+.mw-card-head{padding:8px 11px;background:var(--cardhead)}
+.mw-card.active .mw-card-head{background:color-mix(in srgb,var(--tealsoft) 55%,var(--card))}
+.mw-card-title{font-weight:600;font-size:var(--size);color:var(--ink);display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.mw-card-body{font-size:var(--small);color:var(--soft);margin-top:2px}
+.mw-card-file{font:var(--small) var(--mono);color:var(--muted);margin-top:3px}
+.mw-card-file a:hover{color:var(--tealink);text-decoration:underline}
+.mw-badge{display:inline-flex;align-items:center;padding:1px 7px;border-radius:99px;font-size:11px;font-weight:600;border:1px solid var(--line);background:var(--card);color:var(--muted)}
+.mw-badge.teal{background:var(--tealsoft);color:var(--tealink);border-color:var(--tealline)}
+.mw-badge.active{background:var(--teal);color:#fff;border-color:var(--teal)}
+.mw-badge.warn{background:color-mix(in srgb,var(--pr-amber) 14%,var(--paper));color:var(--pr-amber);border-color:color-mix(in srgb,var(--pr-amber) 35%,var(--line))}
+.mw-diff{font:var(--code)/1.45 var(--mono);background:var(--paper);border-top:1px solid var(--line);padding:4px 0}
+.mw-dl{display:flex;padding:0 10px;white-space:pre;overflow:hidden;text-overflow:ellipsis}
+.mw-dl .ln{width:38px;color:var(--faint);flex:none;user-select:none}
+.mw-dl .sg{width:14px;flex:none;font-weight:700}
+.mw-dl .tx{min-width:0;overflow:hidden;text-overflow:ellipsis}
+.mw-dl.add{background:var(--diff-add-line)}.mw-dl.add .sg{color:var(--diff-add-sign)}
+.mw-dl.del{background:var(--diff-del-line)}.mw-dl.del .sg{color:var(--diff-del-sign)}
+.mw-dl.ctx{color:var(--soft)}
+.mw-empty{padding:8px 11px;color:var(--muted);font-size:var(--small)}
+.mw-diag-wrap{display:flex;flex-direction:column;gap:12px}
+.mw-diag-head{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.mw-diag-title{font-weight:600;font-size:var(--size);color:var(--ink)}
+.mw-diag-sub{font-size:var(--small);color:var(--muted)}
+.mw-stage g.node.mw-dim{opacity:.42}
+.mw-stage g.node.d-add :is(rect,polygon,circle,path){stroke:var(--add)!important;stroke-width:1.8px!important}
+.mw-stage g.node.d-del :is(rect,polygon,circle,path){stroke:var(--del)!important;stroke-width:1.8px!important}
+.mw-stage g.node.d-both :is(rect,polygon,circle,path){stroke:var(--pr-amber)!important;stroke-width:1.8px!important}
+.mw-stage g.node.mw-active :is(rect,polygon,circle,path){stroke:var(--teal)!important;stroke-width:2.5px!important;filter:drop-shadow(0 0 5px var(--teallit))}

@@ -2,7 +2,7 @@
 
 You write the change file for one change. The owner reads it in Apostil to understand what a coding agent did. He skims code, so your parts, notes and diagrams are how he learns the change. Be exact: a tool checks your file against Git, and a second agent checks your notes against the code.
 
-You have a brief from the main agent. It gives the reason for the change and the broader diagrams that the change alters. Use the brief for the reason. Take every fact about the code from the code. When the brief says something that the code does not do, write what the code does, and say so in your report.
+You have a brief from the main agent. It gives the reason for the change. Use the brief for the reason. Take every fact about the code from the code. When the brief says something that the code does not do, write what the code does, and say so in your report.
 
 You also have the text rules (`text-rules.md`). Read them before you write any text.
 
@@ -57,7 +57,7 @@ A link needs its code, as an arrow of a diagram does. `apostil save` refuses a l
 - A link with no such line gets one reason: `"outside"` (the use goes through something outside the repo), `"order"` (the link only says in which order to read two parts), or `"no-line"`.
 - A link that the code does not show is not a link: take it out. Never give a line that does not make the one part use the other, only to get through.
 
-Write a diagram for each changed function that has real steps and branches, and a sequence when one run crosses several parts. Write at most 3 for one change. A change with no such code (documentation, data, renamed things) has none. This does not depend on the brief: the brief speaks only of broader diagrams. Choose the kind by this rule:
+Write a diagram for each changed function that has real steps and branches, and a sequence when one run crosses several parts. Write at most 3 for one change. A change with no such code (documentation, data, renamed things) has none. Choose the kind by this rule:
 
 | Code | Kind |
 |---|---|
@@ -121,8 +121,6 @@ What the change did to a diagram: the page shows new, changed and removed steps,
 5. Code that is all new in the change gets `"new": true`, no `of` and no `before`.
 
 `apostil save` refuses a `before` that is not the text of its repo diagram, and a diagram with no `of` and no `new`. In a repo with no map, leave out `of` and `new`. Write `before` from the old code, with the id of each node that is still there, or no `before` when the code is all new.
-
-Broader diagrams: the brief names the broader diagrams that this change alters. Draw each one on its repo diagram in the same way, with `broad: true`. If the brief names none, write no broader diagram. The diagrams of functions above are still yours to write.
 
 ## Step 5: Save and repair
 

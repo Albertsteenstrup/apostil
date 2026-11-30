@@ -682,13 +682,6 @@ try {
   check('a participant and a message of a sequence diagram, and a state and a transition of a state diagram, each have the outline and hold the comment; a message with an open thread shows the small bubble beside it',
     onOthers.every((one) => one.ok) && messageMark, `${failed(onOthers)}; mark ${messageMark}`);
 
-  await diagramView({ level: 'broad', diagram: 'member-areas' });
-  const onWider = [
-    await tryOne('node:member-areas:renew', 'Node "Renew a loan", diagram "The areas of the member page"', 'Who may renew?'),
-    await tryOne('diagram:member-areas', 'Diagram "The areas of the member page"'),
-  ];
-  check('a node and the title of a wider diagram each have the outline and hold the comment', onWider.every((one) => one.ok), failed(onWider));
-
   // "Diffs": the row of a file in the list, a changed line and a note in the file beside it.
   const night = 'src/library/night_jobs.py';
   await drawn(() => page.click('.switch a[data-view="diffs"]'));
@@ -777,18 +770,17 @@ try {
   const toTheChange = () => diagramView({ level: 'change' });
   const lights = [];
   for (const [text, between] of [['Why do the routes call the service directly?', toDiffs], ['Which five files are these?', toDiffs], ['What does open mean here?', toDiffs],
-    ['Are the rows locked?', toTheChange], ['Who can pause it?', toTheChange], ['Why does the night job change?', toTheChange], ['Who may renew?', toTheChange]]) {
+    ['Are the rows locked?', toTheChange], ['Who can pause it?', toTheChange], ['Why does the night job change?', toTheChange]]) {
     const one = await fromRow(text, between);
-    lights.push({ ...one, ok: one.flashed === (stuckOn[text]?.key ?? 'node:member-areas:renew') && one.card === text && one.list === 0 });
+    lights.push({ ...one, ok: one.flashed === stuckOn[text]?.key && one.card === text && one.list === 0 });
   }
-  const broad = lights.at(-1);
   const gone = await fromRow('Is this step still needed?', toDiffs);
   const titleKept = (await fromRow('Why only after a retry?', toDiffs)).where;
-  check('a click on a row of the list after another view goes to the view of its thing, lights exactly that thing (an arrow, "5 more files", a node, a message, a transition, a file on "Diffs"), a node of a wider diagram in that diagram large, and opens its card there; a thing that is gone says "no longer in the diagram", keeps its title, and its row lights its part',
-    lights.every((one) => one.ok) && /The areas of the member page$/.test(broad.crumb) && /· no longer in the diagram$/.test(gone.where) && gone.flashed === 'part:hold-service'
+  check('a click on a row of the list after another view goes to the view of its thing, lights exactly that thing (an arrow, "5 more files", a node, a message, a transition, a file on "Diffs"), and opens its card there; a thing that is gone says "no longer in the diagram", keeps its title, and its row lights its part',
+    lights.every((one) => one.ok) && /· no longer in the diagram$/.test(gone.where) && gone.flashed === 'part:hold-service'
       && /^Node "Check the hold" · no longer in the diagram$/.test(titleKept),
     `${JSON.stringify(lights.map(({ text, ok, flashed: lit, view: shown, card: said, list: listed }) => (ok ? text : { text, lit, shown, said, listed })))}; ${JSON.stringify(gone)}; ${titleKept}`);
-  await shot('42-card-from-the-list-in-a-large-diagram');
+  await shot('42-card-from-the-list');
 
 } catch (error) {
   check('the checks ran to the end', false, error.message.split('\n').slice(0, 14).join(' / '));

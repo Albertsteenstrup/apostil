@@ -28,8 +28,7 @@ export interface RepoDiagram {
 
 /** The repo diagram of a diagram of a change, from the map as it is now. Undefined for a diagram that names none. */
 export function repoDiagramOf(map: RepoMap | undefined, diagram: Diagram): RepoDiagram | undefined {
-  // A wider diagram of an older version has no "of": its own id is the id of its repo diagram, and its "before" was not checked against the map.
-  const id = diagram.of ?? (diagram.broad ? diagram.id : undefined);
+  const id = diagram.of;
   const drawn = id ? mapDrawing(map, id) : undefined;
   const found = drawn ? { id, title: drawn.diagram.title } : {};
   if (!diagram.of) return drawn ? found : undefined;

@@ -22,7 +22,6 @@ On `main` (or `master`), the change is only what is not committed yet. After a c
 Write 3 to 6 lines for the writer. Include:
 
 - The reason for the change. This is the one thing the writer cannot find in the code.
-- The broader diagrams that the change alters. Find them with the skill `apostil-read-diagrams`. Name each by its id. If none changes, write "No broader diagram changes."
 - The name of your session, when your app shows one (the title of the chat). The writer saves it with `--session-name`.
 
 Do not paste code or the chat into the brief.

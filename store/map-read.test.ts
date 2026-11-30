@@ -191,7 +191,7 @@ test('the skill apostil-read-diagrams starts at the overview, then find and --te
   const skill = readFileSync(join(__dirname, '..', '..', 'skills', 'apostil-read-diagrams', 'SKILL.md'), 'utf8');
   for (const words of ['apostil overview', 'apostil find', '--text', 'name: apostil-read-diagrams']) assert.ok(skill.includes(words), words);
   assert.ok(skill.trimEnd().split('\n').length <= 60, `${skill.trimEnd().split('\n').length} lines`);
-  assert.ok(skill.includes('## Broader diagrams and a change')); // the describe skill points to it
+  assert.ok(skill.includes('## Diagrams and a change')); // a change draws on the diagrams of the repo
   // Its description holds ": ", so it stands in quotes: else a strict YAML reader refuses the head of the skill, and the app does not load it.
   const description = /^description: (.*)$/m.exec(skill)?.[1] ?? '';
   assert.ok(!description.includes(': ') || /^"[^"\\]*"$/.test(description), description);

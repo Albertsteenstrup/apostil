@@ -128,7 +128,7 @@ export interface GraphsData {
 }
 
 // The quiet words of a panel that say where its diagram comes from.
-const FROM: Record<DiagramOfPath['level'], string> = { map: 'the map', process: 'process', wide: 'wider diagram', change: 'change', part: 'part', function: 'function' };
+const FROM: Record<DiagramOfPath['level'], string> = { map: 'the map', process: 'process', change: 'change', part: 'part', function: 'function' };
 
 /** Where the path is in a diagram, in words, from the names of its lit nodes. */
 export function whereLine(names: string[], noun = 'nodes'): string {
@@ -342,9 +342,6 @@ export function graphsData(store: Store, folder: string, path: string, address: 
     }
     const diagram = entry.diagram!;
     const where = whereLine(nodeNames(diagram, entry.lit));
-    if (entry.level === 'wide') {
-      return { level: 'wide', type: diagram.kind, branch: change.branch, id: diagram.id, line: entry.line, from, mermaid: diagram.mermaid, lit: entry.lit, where, open: { tab: 'change', change: change.id, go: { level: 'broad', diagram: diagram.id, lit: entry.lit }, name: diagram.title }, ...schemaOf(diagram) };
-    }
     // A diagram of a part or of a function: its part is the one it names, else the part that holds its file.
     const part = change.file.parts.find((candidate) => candidate.id === diagram.part)
       ?? change.file.parts.find((candidate) => candidate.files.some((file) => diagram.file && touches(diagram.file, file)));

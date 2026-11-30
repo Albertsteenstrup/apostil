@@ -162,7 +162,6 @@ test('the rule lists each node and arrow with no code in words that a writer can
     'Diagram "fee": The arrow "Charge" → "Start" ("retry") has no code. Give its lines, or a reason: outside, order, no-line.',
   ]);
   assert.deepEqual(missingCode(ruleFlow({ start: [1, 2], zero: [3, 4], free: 'outside', charge: [{ file: 'src/new_tool.py', lines: [1, 2] }, [5, 6]] }, [{ from: 'charge', to: 'start', lines: 'order' }])), []);
-  assert.deepEqual(missingCode({ ...ruleFlow({}), broad: true }), []); // a wider diagram keeps its folders and files
 
   // The fill-in of a flow chart: an arrow with no text is "order", a "yes" or "no" out of a decision has the places of the decision.
   const { things } = thingsOf(ruleFlow({ zero: [3, 4] }));

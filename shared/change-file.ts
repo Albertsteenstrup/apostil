@@ -85,7 +85,6 @@ export interface Diagram {
   nodeLines?: Record<string, Code>; // the code of a node, by node id: lines in "file", places, or a reason; a removed node (in "before" only) too
   edgeLines?: EdgeLines[]; // the code of an arrow, a message or a transition; a removed one too
   covers?: Lines; // the lines of "file" that the diagram explains: for a function, from its head to its end
-  broad?: boolean; // true for a diagram of a wider setup
   of?: string; // the repo diagram that this diagram changes: the id of a diagram of the map, or of a drawing of the map ("process:<id>"); "before" is its text
   new?: true; // the code of the diagram is all new in this change: it has no "of" and no "before"
   before?: string; // the Mermaid text of the same diagram for the code as it was at the base; a node that is still there keeps its id

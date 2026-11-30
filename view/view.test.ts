@@ -9,12 +9,13 @@ import { checkChangeFile } from '../shared/checks';
 import { headCommit, repoId } from '../shared/git';
 import { Store } from '../shared/store';
 import { makeTestRepo, tempFolder, testChangeFile } from '../shared/test-repo';
-import { WHOLE_LIMIT, broadDifference, broadMermaid, changeMermaid, drillUpStyle, flowGraph, gridLinks, partMermaid } from '../shared/change-diagram';
+import { WHOLE_LIMIT, changeMermaid, drillUpStyle, flowGraph, gridLinks, mapMermaid, nodePathDiffs, partMermaid } from '../shared/change-diagram';
 import { allowRule, deniedRules, DESCRIBE_AFTER_MAP, MAP_DRAFT, mapPrompt, mapRunCommand, problemFromErrors, runEnvironment, problemFromOutput, sessionFromOutput, startMapRun } from './agent-run';
 import { installCommand, isOwnLink, launcherScript, needsRefresh } from '../shared/install-command';
 import { listRows, reopenStaleRuns, sessionGroups, type ListRow } from './list-rows';
 import { number } from '../shared/diagram-change';
-import { addedLines, agentOf, answer, pageData, removedLines, toRanges, type TestsAnswer } from '../shared/page-data';
+import { addedLines, agentOf, answer, buildMapDiffDiagrams, pageData, removedLines, toRanges, type TestsAnswer } from '../shared/page-data';
+import type { RepoMap } from '../shared/repo-map';
 
 // The state words, dots and folds are plain JavaScript of the page; the tests read the same file.
 // eslint-disable-next-line @typescript-eslint/no-require-imports
@@ -164,39 +165,86 @@ test('the Mermaid text of a part: a flow chart read with labels on edges, labels
   assert.match(changed, /b\(\["Done<span class='ln'>line 12<\/span>"\]\)/);
 });
 
-test('the difference of a broad diagram finds a new node and a removed node, and each broad diagram that the change alters is named under the change with its total diff', () => {
-  const diagram = {
-    kind: 'flow' as const,
-    mermaid: 'flowchart LR\n  page["Page"] --> loans["Loans"]\n  page --> holds["Holds"]',
-    before: 'flowchart LR\n  page["Page"] --> loans["Loans"]\n  page --> lists["Lists"]',
-  };
-  assert.deepEqual(broadDifference(diagram), { added: ['holds'], removed: ['lists'] });
-  const text = broadMermaid(diagram);
-  assert.match(text, /lists\["Lists"\]/);
-  assert.match(text, /class holds lit/);
-  assert.match(text, /class lists gone/);
-  assert.match(text, /linkStyle 1 /);
-
-  // Each broad diagram that the change alters is named under the change with its total diff.
-  const file = testChangeFile();
-  const broad = (id: string, before?: string) => ({
-    id, kind: 'flow' as const, title: id, broad: true, before,
-    mermaid: `flowchart LR\n  a["A"] --> ${id}["New"]`,
+test('nodePathDiffs adds the changed files of each node of nodePaths, each file once, and mapMermaid writes the diff of a node under its name', () => {
+  const diffs = nodePathDiffs(
+    {
+      store: ['src/store/', 'src/store/save.ts'],
+      cli: ['src/cli.ts'],
+      untouched: ['src/unused/'],
+    },
+    [
+      { path: 'src/store/save.ts', added: 5, removed: 2 },
+      { path: 'src/store/run.ts', added: 20, removed: 10 },
+      { path: 'src/cli.ts', added: 3, removed: 0 },
+    ],
+  );
+  assert.deepEqual(diffs, {
+    store: { added: 25, removed: 12, files: ['src/store/run.ts', 'src/store/save.ts'] },
+    cli: { added: 3, removed: 0, files: ['src/cli.ts'] },
   });
-  file.diagrams!.push(broad('first', 'flowchart LR\n  a["A"]'), broad('second', 'flowchart LR\n  a["A"] --> gone["Gone"]'), broad('same'),
-    broad('kept', 'flowchart LR\n  a["A"] --> kept["New"]'));
+
+  const text = mapMermaid({ kind: 'flow', mermaid: 'flowchart LR\n  cli["CLI"] --> store["Store"]' }, diffs);
+  assert.match(text, /store\["Store<span class='ln'><i class='p'>\+25<\/i> <i class='m'>−12<\/i> · 2 files<\/span>"\]/);
+  assert.match(text, /cli\["CLI<span class='ln'><i class='p'>\+3<\/i><\/span>"\]/);
+});
+
+test('buildMapDiffDiagrams rolls up diffs onto top and child map diagrams, drops untouched siblings, and preserves ancestors', () => {
+  const map: RepoMap = {
+    format: 1,
+    diagrams: [
+      {
+        id: 'home',
+        kind: 'flow' as const,
+        title: 'Home',
+        mermaid: 'flowchart LR\n  core["Core"] --> ui["UI"]\n  core --> docs["Docs"]',
+        nodePaths: { core: ['src/'], ui: ['view/'], docs: ['docs/'] },
+      },
+      {
+        id: 'area-core',
+        parent: 'home',
+        kind: 'flow' as const,
+        title: 'Core area',
+        mermaid: 'flowchart LR\n  app["App"] --> tool["New tool"]',
+        nodePaths: { app: ['src/app.py'], tool: ['src/new_tool.py'] },
+      },
+      {
+        id: 'area-docs',
+        parent: 'home',
+        kind: 'flow' as const,
+        title: 'Docs area',
+        mermaid: 'flowchart LR\n  guide["Guide"]',
+        nodePaths: { guide: ['docs/guide.md'] },
+      },
+    ],
+  };
+  const files = [
+    { path: 'src/app.py', added: 10, removed: 2 },
+    { path: 'src/new_tool.py', added: 5, removed: 0 },
+  ];
+  const built = buildMapDiffDiagrams(map, files);
+  assert.deepEqual(built.map((d) => d.id), ['home', 'area-core']);
+  const home = built[0];
+  assert.deepEqual(home.touched, ['core']);
+  assert.deepEqual(home.children, { core: 'area-core' });
+  assert.equal(home.added, 15);
+  assert.equal(home.removed, 2);
+  assert.match(home.draw, /core\["Core<span class='ln'><i class='p'>\+15<\/i> <i class='m'>−2<\/i> · 2 files<\/span>"\]/);
+
+  const area = built[1];
+  assert.equal(area.parent, 'home');
+  assert.deepEqual(area.touched, ['app', 'tool']);
+  assert.deepEqual(area.diffs.app, { added: 10, removed: 2, files: ['src/app.py'] });
+  assert.deepEqual(area.diffs.tool, { added: 5, removed: 0, files: ['src/new_tool.py'] });
+
+  // Also populated on pageData() when a repo map is stored.
+  store.saveMap(repoId(repo.folder), headCommit(repo.folder), map);
+  const file = testChangeFile();
   const id = store.saveChange({
     repoId: repoId(repo.folder), folder: repo.folder, branch: 'feature', base: repo.base, head: headCommit(repo.folder),
     file, checks: checkChangeFile(repo.folder, repo.base, file),
   });
   const page = pageData(store, id, repo.folder)!;
-  assert.deepEqual(page.altered, ['first', 'second']);
-  const draw = (name: string) => page.diagrams.find((diagram) => diagram.id === name)!.draw;
-  assert.match(draw('first'), /class first lit/);
-  assert.match(draw('second'), /class second lit/);
-  assert.match(draw('second'), /class gone gone/);
-  const total = (name: string) => page.diagrams.find((diagram) => diagram.id === name)!.difference;
-  assert.deepEqual([total('first'), total('second'), total('kept')], [{ added: 1, removed: 0 }, { added: 1, removed: 1 }, undefined]); // "kept" has no diff: no card
+  assert.deepEqual(page.mapDiagrams?.map((d) => d.id), ['home', 'area-core']);
 });
 
 test('the page of a part has the code of each thing, the changed lines in no step, "checked" until the next save, its change and its removed steps from "before"; a diagram with no code lines and no "before" opens as it is', () => {

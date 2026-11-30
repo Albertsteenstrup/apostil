@@ -108,7 +108,7 @@ export const placeWords = (place: Place): string =>
 
 /** What the review context says of a whole diagram of a change: whether a second agent read it, and the changed lines in no node and no arrow. */
 function aboutDiagramOfChange(change: StoredChange, diagram: Diagram | undefined, files: ChangedFile[]): string[] {
-  if (!diagram || diagram.broad) return [];
+  if (!diagram) return [];
   const lines = linesInNoThingOf(change.folder, change.base, diagram, files);
   return [
     change.checked?.includes(diagram.id) ? 'Checked: a second agent read each node and arrow against its code.' : 'Not checked yet by a second agent.',

@@ -2,7 +2,7 @@
 
 /** Where a step of a change goes on its page: a level and its diagram, or "Diffs"; with the nodes that were lit. */
 export interface ChangeGo {
-  level?: 'change' | 'part' | 'broad';
+  level?: 'change' | 'part' | 'map';
   part?: string;
   diagram?: string;
   lit?: string[];

@@ -105,7 +105,7 @@ export function fileChange(folder: string, base: string, path: string, changed: 
  * The save does not fail for them.
  */
 export function inNoThingHints(folder: string, base: string, file: ChangeFile, changed: ChangedFile[] = changedFiles(folder, base)): string[] {
-  return (file.diagrams ?? []).filter((diagram) => !diagram.broad && diagram.covers && diagram.file).flatMap((diagram) => {
+  return (file.diagrams ?? []).filter((diagram) => diagram.covers && diagram.file).flatMap((diagram) => {
     const lines = linesInNoThingOf(folder, base, diagram, changed);
     return lines.added.length + lines.removed.length ? [`Diagram "${diagram.id}": ${inNoThingWords(diagram.kind, lines)}: ${inNoThingPlaces(diagram.file!, lines)}. A line that does something is in a node or an arrow; leave it out only when the diagram has no place for it.`] : [];
   });

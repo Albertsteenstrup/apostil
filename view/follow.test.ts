@@ -41,10 +41,9 @@ const diagrams = [
   },
   { id: 'states', kind: 'state', part: 'loans', file: 'c.py', code: { idle: { places: [{ file: 'c.py', lines: [1, 3] }] } } },
   { id: 'own', kind: 'flow', part: 'loans', file: 'e.py', code: {} },
-  { id: 'wide', broad: true, file: 'a.py', code: {} },
 ];
 
-test('the diagrams beside a change of a file: the things at the change light, a way out of a decision does not, the diagram with a lit thing comes first after a schema of the file, a wider diagram never counts, and the box of the part of the file is marked', () => {
+test('the diagrams beside a change of a file: the things at the change light, a way out of a decision does not, the diagram with a lit thing comes first after a schema of the file, and the box of the part of the file is marked', () => {
   assert.deepEqual(runs, [[1, 2], [6, 6], [9, 9], [11, 11]]);
 
   // A change in two things of two diagrams lights both, and a way out of a decision does not light with them.
@@ -60,10 +59,9 @@ test('the diagrams beside a change of a file: the things at the change light, a 
   assert.deepEqual(CodeNotes.thingsAt(diagrams, 'a.py', rows, runs[3]), [{ id: 'flow', lit: [] }, { id: 'calls', lit: [] }]);
   assert.deepEqual(CodeNotes.thingsAt(diagrams, 'a.py', rows, null), [{ id: 'flow', lit: [] }, { id: 'calls', lit: [] }]);
 
-  // A file with no diagram has none; a diagram whose file it is counts with no thing in it; a wider diagram never counts.
+  // A file with no diagram has none; a diagram whose file it is counts with no thing in it.
   assert.deepEqual(CodeNotes.thingsAt(diagrams, 'd.py', [], null), []);
   assert.deepEqual(CodeNotes.thingsAt(diagrams, 'e.py', [], null), [{ id: 'own', lit: [] }]);
-  assert.ok(!CodeNotes.thingsAt(diagrams, 'a.py', rows, runs[0]).some((one: { id: string }) => one.id === 'wide'));
 
   // Beside a file that builds a schema, its schema diagram comes before a diagram with a lit thing.
   const schemaRows = CodeNotes.diffRows([{ kind: 'add', now: 1, text: 'create table fee (' }, { kind: 'add', now: 2, text: '  id uuid primary key' }, { kind: 'add', now: 3, text: ');' }]);

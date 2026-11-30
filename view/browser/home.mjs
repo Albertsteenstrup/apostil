@@ -1007,20 +1007,7 @@ try {
       && nodeLit.flashed === 'node:lib-lending:models' && nodeLit.card && toDiagram.at === 'lib-tables' && /›The tables of holds$/.test(toDiagram.crumb) && !toDiagram.card,
     JSON.stringify({ links, codeSent, nodeLit, toDiagram }));
 
-  // On the change page, the wider diagram that the map holds too links to Home.
-  await home.goto(`file://${pageFile}`);
-  await homeDrawn();
-  await home.click('.sec .alters a');
-  await pageSettled();
-  const onHome = await home.textContent('#tabs .home-link').catch(() => '');
   const repoWords = (view) => view.evaluate(() => [...document.querySelectorAll('#tabs .drepo')].map((el) => el.textContent));
-  const writtenAgain = await repoWords(home); // the example map was written on the branch, after the change was described
-  await home.click('#tabs .home-link');
-  await home.waitForURL(/home\.html/, { timeout: 5000 }).catch(() => {});
-  await homeDrawn();
-  const onHomeCrumb = await crumbOf();
-  check('the large view of a wider diagram that the map holds too has the link "on Home", which shows it on Home', onHome === 'on Home' && /›The areas of the member page$/.test(onHomeCrumb), `${onHome}; ${onHomeCrumb}`);
-
   // A diagram of a part that draws on a repo diagram ("of") links to it: the same diagram on Home, with nothing of the change painted on it.
   const partView = (view) => `file://${pageFile}?go=${encodeURIComponent(JSON.stringify({ level: 'part', ...view }))}`;
   const painted = () => home.evaluate(() => document.querySelectorAll('#view tspan.sg.p, #view tspan.sg.m, #view tspan.was, #view g.node.lit').length
@@ -1040,8 +1027,8 @@ try {
   await home.goto(partView({ part: 'hold-service', diagram: 'offer-flow' }));
   await homeDrawn();
   const isNew = { words: await repoWords(home), link: await home.$('#tabs .home-link') };
-  check('a diagram of code that is all new says "New in this change" and has no link to Home; one whose repo diagram the map no longer holds as it was says that the map was written again',
-    isNew.words.join() === 'New in this change' && !isNew.link && writtenAgain.join() === 'The map was written again since this change was described.', JSON.stringify({ isNew: isNew.words, writtenAgain }));
+  check('a diagram of code that is all new says "New in this change" and has no link to Home',
+    isNew.words.join() === 'New in this change' && !isNew.link, JSON.stringify({ isNew: isNew.words }));
   await home.close();
 } catch (error) {
   check('the checks ran to the end', false, error.message.split('\n').slice(0, 14).join(' / '));

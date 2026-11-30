@@ -85,8 +85,7 @@ try {
 
   // ----- the page of the change and its diagram -----
   // The page fills the tab: no margin and no frame around it; text in the fonts and sizes of VS Code, here their fallbacks. One card, its total diff
-  // beside its title, and one quiet line with the wider diagrams that it alters; a wider diagram that it does not alter is in the same line
-  // (the example has none, so its one wider diagram is made unaltered for a moment).
+  // beside its title.
   const first = await page.evaluate(() => {
     const paper = document.querySelector('.paper');
     const style = getComputedStyle(paper);
@@ -97,30 +96,15 @@ try {
       body: getComputedStyle(document.body).backgroundColor, font: getComputedStyle(document.body).fontSize, largest: Math.max(...sizes),
       code: getComputedStyle(document.querySelector('.nodeLabel .f')).fontSize,
       cards: [...document.querySelectorAll('.sec')].map((section) => section.dataset.section).join(), total: document.querySelector('.sec .sh .total').textContent,
-      alters: document.querySelector('.sec .alters')?.textContent,
       parts: document.querySelectorAll('.sec[data-section="change"] b[data-part]').length, noPart: document.querySelector('.sec[data-section="change"] b[data-nopart]')?.textContent ?? '',
       summary: document.getElementById('summary').textContent,
     };
   });
-  first.wider = await page.evaluate(async () => {
-    const kept = App.page.altered;
-    App.page.altered = [];
-    await App.render();
-    const text = document.querySelector('.sec .alters')?.textContent;
-    App.page.altered = kept;
-    await App.render();
-    return text;
-  });
-  check('the change page fills the tab with no frame, no text over 13 px and code at 12 px; one card with "48 files +1,991 −333", the line "alters: The areas of the member page +2 parts" ("wider: …" when the change alters none), the six parts and "In no part · 24 files", and no summary line',
+  check('the change page fills the tab with no frame, no text over 13 px and code at 12 px; one card with "48 files +1,991 −333", the six parts and "In no part · 24 files", and no summary line',
     first.left === 0 && first.top === 0 && first.border === '0px' && first.radius === '0px' && first.body === 'rgb(255, 254, 252)' && first.font === '13px' && first.largest <= 13 && first.code === '12px'
-      && first.cards === 'change' && first.total === '48 files +1,991 −333' && first.alters === 'alters: The areas of the member page +2 parts'
-      && first.parts === 6 && /In no part · 24 files/.test(first.noPart) && first.summary === '' && first.wider === 'wider: The areas of the member page', JSON.stringify(first));
+      && first.cards === 'change' && first.total === '48 files +1,991 −333'
+      && first.parts === 6 && /In no part · 24 files/.test(first.noPart) && first.summary === '', JSON.stringify(first));
   await shot('1-change-with-one-card');
-  await drawn(() => page.click('.sec .alters a'));
-  const wider = await page.evaluate(() => ({ crumb: document.getElementById('crumb').textContent, lit: document.querySelectorAll('#view g.node.lit').length, surface: !!document.querySelector('#view.surface') }));
-  await drawn(() => page.click('#crumb a[data-trail="1"]'));
-  check('the link opens the wider diagram large with its 2 added parts painted in, and the line at the top goes back to the change',
-    /The areas of the member page$/.test(wider.crumb) && wider.lit === 2 && wider.surface && (await page.$$(changeSection)).length === 1, JSON.stringify(wider));
 
   // A file with removed lines: its hover window, beside its part, shows the diff as VS Code's diff editor does.
   const requests = '#view .f[data-file$="/requests.py"]';
@@ -626,7 +610,7 @@ try {
   // Shows a made-up change: its parts, made from the files of the example, and its own diagrams.
   const showChange = async (change) => {
     await reads.evaluate(async ({ parts, diagrams, changeDiagram }) => {
-      Object.assign(App.page, { parts, links: [], changeDiagram, diagrams: [...App.page.diagrams.filter((diagram) => diagram.broad), ...diagrams] });
+      Object.assign(App.page, { parts, links: [], changeDiagram, diagrams });
       App.page.checks = { ...App.page.checks, filesInNoPart: [] };
       App.state.diagram = null;
       await App.go({ view: 'diagram', level: 'change' }, true);

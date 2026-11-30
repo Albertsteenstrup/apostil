@@ -18,9 +18,9 @@ import { cellHead, cellsAt, inCellText, isNotebookPath, placeInCell, readNoteboo
 import { githubRepoOf, type PullRequestView } from './read-pull-request';
 import { changeWhere, diffBaseOf, newerCommits, savedWords, type SavedAt } from './change-rows';
 import { repoDiagramOf, type RepoDiagram } from './repo-diagram';
-import type { RepoMap } from './repo-map';
+import { downOf, touches, type RepoMap } from './repo-map';
 import type { CheckResult, OpenPoint, Remark, RemarkTo, Store } from './store';
-import { broadMermaid, broadTotal, changeMermaid, drillUpStyle, partMermaid, type BroadTotal } from './change-diagram';
+import { changeMermaid, drillUpStyle, mapMermaid, nodePathDiffs, partMermaid, type NodePathDiff } from './change-diagram';
 import { lookData, standingMarks, type LookData, type MarkHere } from './look-data';
 
 export interface PageNote extends Note {
@@ -57,7 +57,7 @@ export function pageCodes(things: Thing[], fileChange: (path: string) => FileCha
  * order of the drawing, each with its key; `inNoThing`, the changed lines of the code that it covers that are in no node and no arrow; `checked`, whether a second agent read it.
  */
 export type PageDiagram = Diagram & {
-  draw: string; plain?: string; change?: DiagramChange; difference?: BroadTotal; graph: DiagramGraph;
+  draw: string; plain?: string; change?: DiagramChange; graph: DiagramGraph;
   code: Record<string, PageCode>; edges: DrawnEdge[]; inNoThing?: number[]; inNoThingRemoved?: number[]; inNoThingWords?: string; checked: boolean;
   schema?: SchemaDrawing; // a schema diagram: its tables and relations, which the page draws itself
 };
@@ -91,6 +91,23 @@ export const agentOf = (agent: AgentSession): PageAgent => ({
   ...agent, name: sessionName(agent) ?? agent.name, link: sessionLink(agent), canResume: !!resumeCommand(agent, ''),
 });
 
+/** A repo-map diagram with rolled-up file diffs on every touched node, for the map-first walkthrough. */
+export interface MapDiffDiagram {
+  id: string;
+  parent?: string;
+  title: string;
+  kind: Diagram['kind'];
+  mermaid: string;
+  draw: string; // mapMermaid: the diagram with the diff of each node under its name
+  graph: DiagramGraph;
+  nodePaths: Record<string, string[]>;
+  diffs: Record<string, NodePathDiff>;
+  children: Record<string, string>; // nodeId -> child map diagram id
+  touched: string[]; // nodeIds with changed files, in diagram order
+  added: number;
+  removed: number;
+}
+
 export interface PageData {
   changeId: number;
   repo: string;
@@ -109,8 +126,8 @@ export interface PageData {
   // "draw" is the Mermaid text that the page renders; "difference" the parts that a change adds and removes; "graph" its nodes and arrows, for comments on them.
   // A diagram of a part: "change" is what the change did to it, and "plain" the text without the removed things, for when "draw" does not draw.
   diagrams: PageDiagram[];
+  mapDiagrams?: MapDiffDiagram[];
   changeDiagram: string;
-  altered: string[]; // ids of the broad diagrams that this change alters: each one is a card under the change
   notes: PageNote[];
   functionTests: Record<string, number>; // the tests that call a function, by its name; shown once for the function
   openPoints: OpenPoint[]; // every finding of the fresh check; one that belongs to a note is also on that note
@@ -270,6 +287,56 @@ export function partDiagram(diagram: Diagram, facts: PartFacts): PageDiagram {
   };
 }
 
+/** Builds the touched repo-map diagrams (and their ancestors) with rolled-up Git diffs on each node. Top diagram first, then children. */
+export function buildMapDiffDiagrams(
+  map: RepoMap | undefined,
+  files: Pick<ChangedFile, 'path' | 'added' | 'removed'>[],
+): MapDiffDiagram[] {
+  const candidates = (map?.diagrams ?? []).filter((diagram) => Object.keys(diagram.nodePaths ?? {}).length > 0);
+  if (!candidates.length) return [];
+  const byId = new Map(candidates.map((diagram) => [diagram.id, diagram]));
+  const diffsById = new Map(candidates.map((diagram) => [diagram.id, nodePathDiffs(diagram.nodePaths, files)]));
+  const kept = new Set<string>();
+  for (const diagram of candidates) {
+    if (!Object.keys(diffsById.get(diagram.id)!).length) continue;
+    let cur: Diagram | undefined = diagram;
+    while (cur && !kept.has(cur.id)) {
+      kept.add(cur.id);
+      cur = cur.parent ? byId.get(cur.parent) : undefined;
+    }
+  }
+  if (!kept.size) return [];
+  const ordered = candidates.filter((diagram) => kept.has(diagram.id)).sort((a, b) => (a.parent ? 1 : 0) - (b.parent ? 1 : 0));
+  return ordered.map((diagram) => {
+    const nodePaths = diagram.nodePaths!;
+    const diffs = diffsById.get(diagram.id)!;
+    const graph = diagramGraph(diagram);
+    const touched = Object.keys(graph.nodes).filter((id) => id in diffs);
+    const children: Record<string, string> = {};
+    for (const [node, paths] of Object.entries(nodePaths)) {
+      const child = downOf(map!.diagrams, diagram.id, paths);
+      if (child && kept.has(child)) children[node] = child;
+    }
+    const allPaths = Object.values(nodePaths).flat();
+    const matched = files.filter((file) => allPaths.some((entry) => touches(entry, file.path)));
+    return {
+      id: diagram.id,
+      ...(diagram.parent ? { parent: diagram.parent } : {}),
+      title: diagram.title,
+      kind: diagram.kind,
+      mermaid: diagram.mermaid,
+      draw: mapMermaid(diagram, diffs),
+      graph,
+      nodePaths,
+      diffs,
+      children,
+      touched,
+      added: matched.reduce((sum, file) => sum + file.added, 0),
+      removed: matched.reduce((sum, file) => sum + file.removed, 0),
+    };
+  });
+}
+
 function buildPage(input: PageInput): PageData {
   const { folder, saved } = input;
   const head = saved?.missing ? undefined : saved?.commit; // read at the saved commit, not in the working tree
@@ -289,25 +356,16 @@ function buildPage(input: PageInput): PageData {
     if (!fileChanges.has(path)) fileChanges.set(path, fileChange(folder, input.base, path, files, head));
     return fileChanges.get(path)!;
   };
-  const diagrams = (file.diagrams ?? []).map((diagram): PageDiagram => {
-    if (!diagram.broad) {
-      return partDiagram(diagram, {
-        fileChange: changeOfFile, text: (path) => (fileText(folder, path, head) ?? '').split('\n'),
-        fileIsNew: !!diagram.file && files.find((one) => one.path === diagram.file)?.status === 'added', checked: input.checked.includes(diagram.id),
-      });
-    }
-    const graph = diagramGraph(diagram);
-    return {
-      ...diagram, draw: broadMermaid(diagram), difference: broadTotal(diagram), graph, code: {}, edges: graph.edges.map((edge, at) => ({ ...edge, key: `edge:${at}` })), checked: false,
-      ...(diagram.kind === 'schema' ? { schema: schemaDrawing(diagram) } : {}),
-    };
-  });
+  const diagrams = (file.diagrams ?? []).map((diagram): PageDiagram => partDiagram(diagram, {
+    fileChange: changeOfFile, text: (path) => (fileText(folder, path, head) ?? '').split('\n'),
+    fileIsNew: !!diagram.file && files.find((one) => one.path === diagram.file)?.status === 'added', checked: input.checked.includes(diagram.id),
+  }));
   const diagramInput = { parts: file.parts, links: file.links, files, filesInNoPart: checks.filesInNoPart };
   const linkCode = pageCodes(linkThings(file.links), changeOfFile);
   const links: PageLink[] = file.links.map((link, at) => ({ ...link, ...(linkCode[`link:${at}`] ? { code: linkCode[`link:${at}`] } : {}) }));
 
   const parts: PagePart[] = file.parts.map((part) => {
-    const own = diagrams.filter((diagram) => diagram.part === part.id && !diagram.broad);
+    const own = diagrams.filter((diagram) => diagram.part === part.id);
     const first = own[0];
     const whole = first && drillUpStyle(first) === 'whole';
     const withGone = whole && first.plain ? withRemoved(first, first.change, first.mermaid) : undefined; // its removed things, put back
@@ -332,11 +390,12 @@ function buildPage(input: PageInput): PageData {
     if (note) Object.assign(note, { check: point.text, pointId: point.id });
   }
 
+  const mapDiagrams = buildMapDiffDiagrams(input.map, files);
   return {
     changeId: input.changeId, repo: repoName(folder), folder, branch: input.branch, base: input.base, baseBranch: baseBranchOf(folder, input.branch, input.base),
     title: file.title, reason: file.reason, outOfDate: input.outOfDate, checks, files, parts, links, linksChecked: linksChecked(file.links, input.checked), diagrams,
+    ...(mapDiagrams.length ? { mapDiagrams } : {}),
     changeDiagram: changeMermaid(diagramInput),
-    altered: diagrams.filter((diagram) => diagram.difference).map((diagram) => diagram.id),
     notes, functionTests, openPoints, remarks: input.remarks,
     agent: input.agent && agentOf(input.agent), listening: input.listening, apps: input.apps, ...(input.sendTo ? { sendTo: input.sendTo } : {}),
     onHome: Object.fromEntries((file.diagrams ?? []).flatMap((diagram) => {
@@ -434,7 +493,7 @@ export function pullOnlyPage(folder: string, pull: PullRequestView, apps: string
   return {
     changeId: 0, repo: pull.repo, folder, branch: pull.head, base: base ?? pull.baseOid, head: pull.headOid, title: pull.title, reason: '', outOfDate: false,
     checks: { filesInNoPart: files.map((file) => file.path), filesInTwoParts: [], filesNotChanged: [], generated: [], badNotes: [] },
-    files, parts: [], links: [], linksChecked: false, diagrams: [], changeDiagram: '', altered: [], notes: [], functionTests: {}, openPoints: [], remarks: [],
+    files, parts: [], links: [], linksChecked: false, diagrams: [], changeDiagram: '', notes: [], functionTests: {}, openPoints: [], remarks: [],
     listening: false, apps, onHome: {}, pullOnly,
   };
 }
@@ -447,7 +506,7 @@ export function branchPage(folder: string, apps: string[] = [], store?: Store, m
   return {
     changeId: 0, repo: repoName(folder), folder, branch, base, title: '', reason: '', outOfDate: false,
     checks: { filesInNoPart: files.map((file) => file.path), filesInTwoParts: [], filesNotChanged: [], generated: [], badNotes: [] },
-    files, parts: [], links: [], linksChecked: false, diagrams: [], changeDiagram: '', altered: [], notes: [], functionTests: {}, openPoints: [],
+    files, parts: [], links: [], linksChecked: false, diagrams: [], changeDiagram: '', notes: [], functionTests: {}, openPoints: [],
     listening: false, apps, onHome: {}, branchOnly: true, ...repoComments(folder, apps, store, models),
   };
 }
@@ -457,7 +516,7 @@ export function filePage(folder: string, apps: string[] = [], store?: Store, mod
   return {
     changeId: 0, repo: repoName(folder), folder, branch: tryGit(folder, 'branch', '--show-current') || 'detached', base: tryGit(folder, 'rev-parse', 'HEAD') ?? '', title: '', reason: '', outOfDate: false,
     checks: { filesInNoPart: [], filesInTwoParts: [], filesNotChanged: [], generated: [], badNotes: [] },
-    files: [], parts: [], links: [], linksChecked: false, diagrams: [], changeDiagram: '', altered: [], notes: [], functionTests: {}, openPoints: [],
+    files: [], parts: [], links: [], linksChecked: false, diagrams: [], changeDiagram: '', notes: [], functionTests: {}, openPoints: [],
     listening: false, apps, onHome: {}, plain: true, ...repoComments(folder, apps, store, models),
   };
 }
@@ -513,7 +572,7 @@ export type OtherNotes = (path: string, lines: string[]) => PageNote[];
  */
 export function lookOfPage(store: Store, page: PageData, address: (file: string) => string = (file) => file): LookData | undefined {
   try {
-    const places = page.diagrams.filter((diagram) => !diagram.broad).flatMap((diagram) => Object.values(diagram.code).flatMap((code) => code.places.map((place) => place.file)));
+    const places = page.diagrams.flatMap((diagram) => Object.values(diagram.code).flatMap((code) => code.places.map((place) => place.file)));
     return { ...lookData(store, repoId(page.folder), page.folder, address, false), marks: marksIn(store, page, [...page.parts.flatMap((part) => part.files), ...places]) };
   } catch {
     return undefined;

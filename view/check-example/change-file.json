@@ -220,15 +220,6 @@
           { "file": "src/library/lending/hold_service.py", "lines": [274, 282] }
         ] }
       ]
-    },
-    {
-      "id": "member-areas",
-      "of": "member-areas",
-      "kind": "flow",
-      "title": "The areas of the member page",
-      "mermaid": "flowchart LR\n  page[\"Member page\"] --> loans[\"Loans: books at home\"]\n  page --> history[\"History: books read before\"]\n  page --> lists[\"Reading lists to share\"]\n  page --> holds[\"Holds: books to wait for\"]\n  loans --> renew[\"Renew a loan\"]\n  lists --> share[\"Share a list with a link\"]\n  holds --> pickup[\"Pick up at the ready shelf\"]\n",
-      "broad": true,
-      "before": "flowchart LR\n  page[\"Member page\"] --> loans[\"Loans: books at home\"]\n  page --> history[\"History: books read before\"]\n  page --> lists[\"Reading lists to share\"]\n  loans --> renew[\"Renew a loan\"]\n  lists --> share[\"Share a list with a link\"]\n"
     }
   ],
   "generated": ["web/src/api/generated/", "web/openapi.json"]

@@ -313,7 +313,7 @@ export function checkMap(folder: string, map: RepoMap, around = map.diagrams.fin
 
 /** One diagram that a path is a part of. */
 export interface DiagramOfPath {
-  level: 'map' | 'process' | 'wide' | 'change' | 'part' | 'function'; // the widest first; a process is drawn from the map (shared/process-diagrams.ts)
+  level: 'map' | 'process' | 'change' | 'part' | 'function'; // the widest first; a process is drawn from the map (shared/process-diagrams.ts)
   branch?: string; // the branch of the change that holds it; missing for the map
   diagram?: Diagram; // missing for the diagram of a change, which the tool draws from its parts
   drawn?: ProcessDiagram; // a process: its drawing, with what each node stands for
@@ -322,7 +322,7 @@ export interface DiagramOfPath {
   line: string; // what the diagram is: its title
 }
 
-const LEVELS: DiagramOfPath['level'][] = ['map', 'process', 'wide', 'change', 'part', 'function'];
+const LEVELS: DiagramOfPath['level'][] = ['map', 'process', 'change', 'part', 'function'];
 
 const isFolder = (full: string): boolean => {
   try {
@@ -333,8 +333,8 @@ const isFolder = (full: string): boolean => {
 };
 
 /** The ids of the nodes of a diagram of a part that have a place in the path asked for. */
-const placed = (diagram: Diagram, path: string): string[] => (diagram.broad ? [] : thingsOf(diagram).things
-  .filter((thing) => thing.node && !thing.removed && thing.code?.places.some((place) => touches(path, place.file))).map((thing) => thing.key));
+const placed = (diagram: Diagram, path: string): string[] => thingsOf(diagram).things
+  .filter((thing) => thing.node && !thing.removed && thing.code?.places.some((place) => touches(path, place.file))).map((thing) => thing.key);
 
 /** Every diagram that a folder or a file is a part of, the widest first. A folder may end with "/". */
 export function diagramsOf(store: Store, folder: string, path: string): DiagramOfPath[] {
@@ -364,9 +364,7 @@ export function diagramsOf(store: Store, folder: string, path: string): DiagramO
     for (const diagram of file.diagrams ?? []) {
       if (seen.has(diagram.id)) continue;
       seen.add(diagram.id);
-      const lit = nodesAt(diagram, at);
-      if (lit.length > 0) found.push({ level: 'wide', branch, diagram, lit, line: diagram.title });
-      else if ((diagram.file && touches(at, diagram.file)) || placed(diagram, at).length) found.push({ level: 'function', branch, diagram, lit: placed(diagram, at), line: diagram.title });
+      if ((diagram.file && touches(at, diagram.file)) || placed(diagram, at).length) found.push({ level: 'function', branch, diagram, lit: placed(diagram, at), line: diagram.title });
       else if (parts.some((part) => part.id === diagram.part)) found.push({ level: 'part', branch, diagram, lit: [], line: diagram.title });
     }
   }

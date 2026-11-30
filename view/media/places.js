@@ -117,7 +117,6 @@ const Places = (() => {
     if (['lines', 'note', 'open-point', 'test'].includes(target.kind)) return 'code';
     if (target.view === 'diffs') return 'diffs';
     const diagram = diagramOf(target.diagram);
-    if (diagram?.broad) return { level: 'broad', diagram: diagram.id };
     if (diagram?.part) return { level: 'part', part: diagram.part, diagram: diagram.id };
     return { level: 'change' };
   }

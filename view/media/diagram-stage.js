@@ -268,7 +268,7 @@ const leftAt = { page: null, views: new Map() };
 /**
  * Makes a drawn diagram a surface that he moves: a drag, the wheel and a scroll with two fingers move it, a pinch and Cmd+scroll zoom at the pointer,
  * and a double click on an empty place fits it whole to its card. The card takes the height that is left in the tab.
- * With `readable` (a map, a wider diagram), a diagram so wide that fitting it would make the words small opens at a size where they read, at the start of its flow.
+ * With `readable` (a map, a diagram of the map with a change), a diagram so wide that fitting it would make the words small opens at a size where they read, at the start of its flow.
  * With `stack` (one of several diagrams one under the other in a half that scrolls), the card takes the height of the diagram fit to its width, or at the size
  * where its words read, and at most most of the half; a scroll that the drawing cannot take (all of it shows that way) scrolls the half.
  * With `key` (the name of the diagram in its view), the same diagram drawn again keeps the zoom and the place that he left it at (leftAt); a fit forgets them.
@@ -1059,7 +1059,7 @@ function ringAt(x, y, slots = {}) {
  * Beside the title of a diagram of a part: what the change did to it, the changed lines in no node and no arrow, whether a second agent read it,
  * and where it stands in the repo (repoHtml).
  */
-const diagramFactsHtml = (diagram) => (diagram && !diagram.broad
+const diagramFactsHtml = (diagram) => (diagram
   ? `${changeWordsHtml(diagram)}${diagram.inNoThingWords ? `<span class="dfact nothing">${esc(diagram.inNoThingWords)}</span>` : ''}<span class="dfact">${diagram.checked ? 'checked' : 'not checked yet'}</span>${repoHtml(diagram)}`
   : changeWordsHtml(diagram));
 
@@ -1106,17 +1106,14 @@ async function drawSmall(into, diagram) {
 
 /**
  * The page of the change: one card with the diagram of the change. Its title row shows the total diff, and whether its links were checked;
- * one quiet line under it names the wider diagrams, each a link to it: "alters:" those that the change alters, "wider:" the others.
+ * one quiet line under it names the diagrams of the repo map that the change touches, each a link to it with its diff.
  */
 async function drawSections(into, fromPart, tie) {
   const page = App.page;
   const added = page.files.reduce((sum, file) => sum + file.added, 0);
   const removed = page.files.reduce((sum, file) => sum + file.removed, 0);
-  const link = (diagram) => `<a data-go='${esc(JSON.stringify({ level: 'broad', diagram: diagram.id }))}'>${esc(diagram.title)}</a>`;
-  const broad = page.diagrams.filter((diagram) => diagram.broad);
-  const alters = broad.filter((diagram) => page.altered.includes(diagram.id)).map((diagram) => `${link(diagram)} ${partsHtml(diagram.difference)}`);
-  const others = broad.filter((diagram) => !page.altered.includes(diagram.id)).map(link);
-  const wider = [alters.length ? `alters: ${alters.join(' · ')}` : '', others.length ? `wider: ${others.join(' · ')}` : ''].filter(Boolean).join(' · ');
+  const mapLinks = (page.mapDiagrams ?? []).map((md) => `<a data-go='${esc(JSON.stringify({ level: 'map', diagram: md.id }))}'>${esc(md.title)}</a>${md.added || md.removed ? ` ${countsHtml(md)}` : ''}`);
+  const onMap = mapLinks.length ? `map: ${mapLinks.join(' · ')}` : '';
   // Whether a second agent read the links between the parts against their code.
   const checked = page.links.length ? `<span class="dfact">${page.linksChecked ? 'checked' : 'not checked yet'}</span>` : '';
   // The look of the card: the facts and lines that a rule names, in its order, and its colour. The counts stay those of the whole change.
@@ -1127,7 +1124,7 @@ async function drawSections(into, fromPart, tie) {
   const row = { title: `<b>${esc(page.title)}</b>`, total: total && `<span class="total">${total}</span>`, checked };
   const order = !fields ? ['title', 'total', 'checked'] : [...new Set(fields.map((field) => (['files', 'added', 'removed'].includes(field) ? 'total' : field)))];
   into.innerHTML = `<section class="sec" data-section="change"><div class="sh" ${Places.attrs({ kind: 'diagram' })}>${order.map((field) => row[field] ?? '').join('')}</div>`
-    + (wider && (!fields || fields.includes('wider')) ? `<div class="alters">${wider}</div>` : '') + '<div class="sb"></div></section>';
+    + (onMap && (!fields || fields.includes('map')) ? `<div class="alters">${onMap}</div>` : '') + '<div class="sb"></div></section>';
   Marks.paintBox(into.firstChild, slots);
   const body = into.querySelector('.sb');
   await drawChange(body, fromPart, tie);
@@ -1157,22 +1154,4 @@ function changeCards(body) {
     return diagram ? { title: part.name, open: () => App.openPart(id), draw: (box) => drawSmall(box, diagram), shape: { ...drawingShape(diagram.graph, diagram.draw, diagram.schema), key: diagram.id }, node: nodeKey(g) }
       : { title: part.name, files: part.files.map(fileOf), node: nodeKey(g) };
   });
-}
-
-/** "+2 parts −1 part" for the difference of a wider diagram, as HTML. */
-const partsHtml = (difference) => (difference
-  ? [difference.added ? `<i class="p">+${plural(difference.added, 'part')}</i>` : '', difference.removed ? `<i class="m">−${plural(difference.removed, 'part')}</i>` : ''].filter(Boolean).join(' ')
-  : '');
-
-/** A wider diagram, large, with the difference painted in. A lit node drills down to the change. */
-async function drawBroad(into, diagram) {
-  await drawMermaid(into, diagram.draw, undefined, diagram.schema, diagram.id);
-  markDiagram(into, diagram);
-  makeSurface(into, true, false, `broad:${diagram.id}`);
-  for (const g of into.querySelectorAll('g.node.lit')) {
-    g.classList.add('go');
-    g.addEventListener('click', () => App.go({ level: 'change' }));
-    // The arrows to a new node are lit with it; a flow chart names a path "L_<from>_<to>_<n>".
-    for (const path of into.querySelectorAll('path.flowchart-link')) if (path.id.endsWith(`_${nodeKey(g)}_${/\d+$/.exec(path.id)}`)) path.classList.add('lit');
-  }
 }

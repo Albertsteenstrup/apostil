@@ -1,4 +1,4 @@
-// Writes the Mermaid text that the page draws: the diagram of a change, a part's diagram, and a broad diagram with its difference.
+// Writes the Mermaid text that the page draws: the diagram of a change, a part's diagram, and a diagram of the repo map with the diff of each node.
 // The file names and counts come from Git; the agent gives only the parts, the links and its own diagrams.
 
 import type { Diagram, Link, Part } from './change-file';
@@ -6,6 +6,7 @@ import type { PageCode } from './page-data';
 import { escapeLabel, flowGraph } from './diagram-graph';
 import { number } from './diagram-change';
 import type { ChangedFile } from './git';
+import { touches } from './repo-map';
 
 export { escapeLabel };
 
@@ -115,48 +116,54 @@ export function drillUpStyle(diagram: Pick<Diagram, 'kind' | 'mermaid'>): 'whole
   return graph.nodes.size <= WHOLE_LIMIT.nodes && graph.edges.length <= WHOLE_LIMIT.edges ? 'whole' : 'lit';
 }
 
-/** The nodes that a broad diagram adds and removes, compared by node id. */
-export function broadDifference(diagram: Pick<Diagram, 'mermaid' | 'before'>): { added: string[]; removed: string[] } {
-  if (!diagram.before) return { added: [], removed: [] };
-  const now = flowGraph(diagram.mermaid);
-  const before = flowGraph(diagram.before);
-  return {
-    added: [...now.nodes.keys()].filter((id) => !before.nodes.has(id)),
-    removed: [...before.nodes.keys()].filter((id) => !now.nodes.has(id)),
-  };
-}
-
-/** What a change does to a wider diagram: the number of parts it adds and removes. */
-export interface BroadTotal {
+/** Rolled-up Git diff counts for one node's `nodePaths`, with matching files sorted largest diff first. */
+export interface NodePathDiff {
   added: number;
   removed: number;
+  files: string[];
 }
 
-/** The total diff of a wider diagram, or undefined when the change does not alter it. A diagram that is not a flow chart counts as altered when its text changed. */
-export function broadTotal(diagram: Pick<Diagram, 'kind' | 'mermaid' | 'before'>): BroadTotal | undefined {
-  if (!diagram.before) return undefined;
-  if (diagram.kind !== 'flow') return diagram.before.trim() !== diagram.mermaid.trim() ? { added: 0, removed: 0 } : undefined;
-  const { added, removed } = broadDifference(diagram);
-  return added.length || removed.length ? { added: added.length, removed: removed.length } : undefined;
+/** Aggregates Git file diffs onto each node of `nodePaths` without double-counting files matched by multiple paths. */
+export function nodePathDiffs(
+  nodePaths: Record<string, string[]> | undefined,
+  files: Pick<ChangedFile, 'path' | 'added' | 'removed'>[],
+): Record<string, NodePathDiff> {
+  if (!nodePaths) return {};
+  const result: Record<string, NodePathDiff> = {};
+  for (const [node, paths] of Object.entries(nodePaths)) {
+    const matched = files.filter((file) => paths.some((entry) => touches(entry, file.path)));
+    if (!matched.length) continue;
+    matched.sort((a, b) => (b.added + b.removed) - (a.added + a.removed));
+    result[node] = {
+      added: matched.reduce((sum, file) => sum + file.added, 0),
+      removed: matched.reduce((sum, file) => sum + file.removed, 0),
+      files: matched.map((file) => file.path),
+    };
+  }
+  return result;
 }
 
-/** A broad flow chart with its difference painted in: new nodes lit, removed nodes back in with a dashed border. */
-export function broadMermaid(diagram: Pick<Diagram, 'kind' | 'mermaid' | 'before'>): string {
-  if (diagram.kind !== 'flow' || !diagram.before) return diagram.mermaid;
-  const { added, removed } = broadDifference(diagram);
-  const now = flowGraph(diagram.mermaid);
-  const before = flowGraph(diagram.before);
-  const lines = [diagram.mermaid.trimEnd()];
-  for (const id of removed) lines.push(`  ${id}${before.nodes.get(id) ?? ''}`);
-  const gone = new Set(removed);
-  for (const edge of before.edges) if (gone.has(edge.from) || gone.has(edge.to)) lines.push(`  ${edge.from} -.- ${edge.to}`);
-  lines.push(...CLASSES.map((line) => `  classDef ${line}`));
-  if (added.length) lines.push(...lit(added.join(',')));
-  if (removed.length) lines.push(`  class ${removed.join(',')} gone`);
-  // The edges that lead to a new node are wider; the page colours them (drawBroad). Mermaid counts edges in the order they are written.
-  const newEdges = now.edges.map((edge, index) => (added.includes(edge.to) ? index : -1)).filter((index) => index >= 0);
-  if (newEdges.length) lines.push(`  linkStyle ${newEdges.join(',')} stroke-width:2px`);
-  return lines.join('\n');
+/** Formats a node's rolled-up diff line: "+N −M" plus file count when more than one file changed (or "1 file" when counts are 0). */
+function nodeDiffLine(diff: NodePathDiff): string {
+  const counts = diffHtml(diff);
+  if (!counts) return `${number(diff.files.length)} file${diff.files.length === 1 ? '' : 's'}`;
+  return diff.files.length > 1 ? `${counts} · ${number(diff.files.length)} files` : counts;
+}
+
+/** Injects `<span class='ln'>...</span>` into the quoted label of a flow-chart node when found. */
+function withNodeLine(text: string, id: string, line: string): string {
+  if (!line) return text;
+  const safeId = id.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const where = new RegExp(`(^|[\\s;&>|])(${safeId}\\s*[\\[\\(\\{>]+)"([^"]*)"`, 'm');
+  return text.replace(where, (_, before, open, label) => `${before}${open}"${label}<span class='ln'>${line}</span>"`);
+}
+
+/** A flow chart of the repo map with the diff of each node under its name; another kind of diagram as it is. */
+export function mapMermaid(diagram: Pick<Diagram, 'kind' | 'mermaid'>, diffs: Record<string, NodePathDiff>): string {
+  if (diagram.kind !== 'flow') return diagram.mermaid;
+  let text = diagram.mermaid;
+  for (const [id, diff] of Object.entries(diffs)) text = withNodeLine(text, id, nodeDiffLine(diff));
+  return text;
 }
 
 /** "+3 −2" as quiet HTML in green and red, the form of the file lines of a part. */
@@ -180,9 +187,7 @@ export function partMermaid(kind: Diagram['kind'], text: string, code: Record<st
   for (const id of ids) {
     const line = code[id] && placesLine(code[id]);
     if (!line || id.includes(':')) continue; // an arrow has its diff beside its text, drawn by the page
-    // The first place where the node is written with a quoted label: id["Label"] or id(["Label"]) and so on.
-    const where = new RegExp(`(^|[\\s;&>|])(${id}\\s*[\\[\\(\\{>]+)"([^"]*)"`, 'm');
-    text = text.replace(where, (_, before, open, label) => `${before}${open}"${label}<span class='ln'>${line}</span>"`);
+    text = withNodeLine(text, id, line);
   }
   return text;
 }

@@ -1,6 +1,6 @@
 // The path that he followed: the views that he went through to come here, in order. The extension keeps it for the window
 // (view/trail.ts), so the tabs agree; each page draws it as the line at the top. The code says "trail" so as not to mix it with the path of a file.
-// A step is one view: a map diagram on Home, the graphs of a path, a view of a change (the change, the diagram of a part, a wider diagram, "Diffs",
+// A step is one view: a map diagram on Home, the graphs of a path, a view of a change (the change, the diagram of a part, a diagram of the map, "Diffs",
 // the conversation of its pull request), or a pull request with no stored change.
 'use strict';
 
@@ -18,7 +18,7 @@ const Trail = (() => {
     const { level = 'change', part, diagram, view } = step.go ?? {};
     if (view === 'diffs') return `change:${step.change}:diffs`;
     if (view === 'conversation') return `change:${step.change}:conversation`;
-    return `change:${step.change}:${level}${level === 'part' ? `:${part}` : level === 'broad' ? `:${diagram}` : ''}`;
+    return `change:${step.change}:${level}${level === 'part' ? `:${part}` : level === 'map' ? `:${diagram}` : ''}`;
   }
   const same = (a, b) => key(a) === key(b);
 
@@ -115,7 +115,7 @@ const Trail = (() => {
   /** What a step shows: map, process, graphs, change, part, diagram, diffs or pull (the field "of" of a step of the trail in a look). */
   const ofStep = (step) => (step.tab === 'home' ? (/^process(es)?:/.test(step.diagram ?? '') ? 'process' : 'map') : step.tab === 'graphs' ? 'graphs'
     : step.tab === 'pull' || step.go?.view === 'conversation' ? 'pull' : step.tab === 'branch' || step.go?.view === 'diffs' ? 'diffs' : step.go?.level === 'part' ? 'part'
-    : step.go?.level === 'broad' ? 'diagram' : 'change');
+    : step.go?.level === 'map' ? 'diagram' : 'change');
 
   /** The words of a step in the line, in the look of the repo (Marks.wordsHtml); its name with no look. */
   function stepHtml(step) {

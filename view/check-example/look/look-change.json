@@ -11,7 +11,7 @@
   }
  ],
  "rules": [
-  { "pick": { "kind": "change-card" }, "content": { "fields": ["title", "files", "wider"] } },
+  { "pick": { "kind": "change-card" }, "content": { "fields": ["title", "files", "map"] } },
   { "pick": { "kind": "part", "where": { "id": "night-job" } }, "box": { "color": "#2b6cb0" } },
   { "pick": { "kind": "no-part" }, "show": { "folded": true } },
   { "pick": { "kind": "part-link" }, "arrow": { "dashed": true }, "content": { "words": "{words} (+{added})" } },
