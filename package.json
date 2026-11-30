@@ -525,7 +525,7 @@
             "off"
           ],
           "enumDescriptions": [
-            "A file that has notes opens in the file tab of Apostil by itself: the code, with each note as a card beside its lines. Cmd+Shift+, changes that tab to the editor of VS Code and back. A notebook stays in its own editor, with its notes in its cells.",
+            "A file that Apostil opens (its tree, the map, a change) opens in the file tab of Apostil: the code, with each note as a card beside its lines. A file opened from VS Code itself opens in VS Code's editor, as always. Cmd+Shift+, changes that tab to the editor of VS Code and back. A notebook stays in its own editor, with its notes in its cells.",
             "The compact way. The notes stand in the editor of VS Code: the title of each note after a line of its code, a thin line at the left of its lines, and the whole note under the pointer.",
             "No notes beside the code, until you switch them on again."
           ],

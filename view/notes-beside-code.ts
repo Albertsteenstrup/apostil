@@ -83,7 +83,6 @@ export class NotesBesideCode {
   private generation = 0; // goes up when the store changes, so that the notes are found again
   private hidden = new Set<string>(); // the tabs whose notes are hidden, by uri
   private plain = new Set<string>(); // with the way "tab": the files that he switched to the editor, by uri
-  private following = new Map<string, number>(); // the editors that change to the file tab now, by uri, with the line that the file tab got
   private pointed?: { document: string; lines: [number, number] }; // the note under the pointer: the uri of its document, and its lines there (counted from 1)
   private timer?: NodeJS.Timeout;
   private status = vscode.window.createStatusBarItem('apostil.notes', vscode.StatusBarAlignment.Right, 100);
@@ -102,7 +101,6 @@ export class NotesBesideCode {
   constructor(
     private store: Store,
     private openFileTab: (uri: vscode.Uri, lines?: [number, number], options?: { viewColumn?: vscode.ViewColumn; preserveFocus?: boolean; preview?: boolean }) => Promise<void>,
-    private showLines: (uri: vscode.Uri, lines: [number, number]) => void,
     private revealLines: (uri: vscode.Uri, lines: [number, number], preserveFocus?: boolean) => boolean = () => false,
   ) {
     this.status.name = 'Apostil notes';
@@ -124,8 +122,7 @@ export class NotesBesideCode {
       vscode.window.onDidChangeVisibleNotebookEditors(() => this.refresh()),
       vscode.window.onDidChangeActiveNotebookEditor(() => this.refresh()),
       vscode.window.onDidChangeVisibleTextEditors(() => this.refresh()),
-      vscode.window.onDidChangeActiveTextEditor((editor) => { if (editor) void this.openInTab(editor); this.refresh(); }),
-      vscode.window.onDidChangeTextEditorSelection((event) => this.follow(event.textEditor)),
+      vscode.window.onDidChangeActiveTextEditor(() => this.refresh()),
       vscode.window.tabGroups.onDidChangeTabs((event) => { this.forgetClosed(event.closed); this.showStatus(); }),
       vscode.workspace.onDidChangeTextDocument((event) => {
         if (this.pointed?.document === event.document.uri.toString()) this.pointed = undefined; // its lines may have moved
@@ -133,8 +130,6 @@ export class NotesBesideCode {
       }),
       vscode.workspace.onDidChangeConfiguration((event) => { if (event.affectsConfiguration('apostil.notesBesideCode')) this.refresh(); }),
     );
-    const first = vscode.window.activeTextEditor;
-    if (first) void this.openInTab(first);
     this.refresh();
   }
 
@@ -354,31 +349,6 @@ export class NotesBesideCode {
     }
     if (this.usesFileTab(uri)) await this.openFileTab(uri, lines, { viewColumn: target.viewColumn, preserveFocus: true, preview: true });
     else await vscode.window.showTextDocument(uri, { viewColumn: target.viewColumn, preserveFocus: true, preview: true, selection: new vscode.Range(lines[0] - 1, 0, lines[1] - 1, 0) });
-  }
-
-  /** With the way "tab": a file that has notes and opens the normal way (the Explorer, Go to File, a search result) changes to the file tab of Apostil by itself, unless he switched it to the editor or has edits that are not saved. */
-  private async openInTab(editor: vscode.TextEditor): Promise<void> {
-    const uri = editor.document.uri;
-    const tab = vscode.window.tabGroups.activeTabGroup.activeTab;
-    if (wayOf(uri) !== 'tab' || this.plain.has(uri.toString()) || editor.document.isDirty) return;
-    if (!(tab?.input instanceof vscode.TabInputText) || tab.input.uri.toString() !== uri.toString()) return;
-    if (!this.notesOf(uri)?.result.notes.length) return;
-    // The file tab opens at the line that the editor was opened at: a search result, "Go to Definition", a line after the name in Quick Open.
-    // VS Code can tell the place of the cursor a moment after it tells the new editor. No wait for it: the file tab opens at the line known now,
-    // and a place that comes while the editor still stands goes on to the file tab (follow).
-    const line = editor.selection.active.line + 1;
-    this.following.set(uri.toString(), line);
-    await this.switchToTab(tab, uri, line > 1 ? [line, line] : undefined);
-    this.following.delete(uri.toString()); // the editor is closed: what VS Code told of its cursor before that has arrived
-  }
-
-  /** The cursor of an editor that changes to the file tab now moved: the file tab shows that line. */
-  private follow(editor: vscode.TextEditor): void {
-    const key = editor.document.uri.toString();
-    const line = editor.selection.active.line + 1;
-    if (!this.following.has(key) || this.following.get(key) === line) return;
-    this.following.set(key, line);
-    this.showLines(editor.document.uri, [line, line]);
   }
 
   private async switchToTab(tab: vscode.Tab, uri: vscode.Uri, lines?: [number, number]): Promise<void> {

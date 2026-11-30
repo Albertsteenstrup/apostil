@@ -127,7 +127,6 @@ export function activate(context: vscode.ExtensionContext) {
   const notes = new NotesBesideCode(
     theStore,
     (uri, lines, options) => page.openFileAt(uri, lines, options),
-    (uri, lines) => void page.showLines(uri, lines),
     (uri, lines, preserveFocus) => page.revealLines(uri, lines, preserveFocus),
   );
   notes.register(context);

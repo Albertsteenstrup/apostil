@@ -455,26 +455,25 @@ try {
     find && typedHere && hidden.titles.length === 0 && again.titles.includes(FILE_TITLE) && !!moved?.lineOf && /older than the code/.test(older.status), JSON.stringify({ find, typedHere, hidden: hidden.status, moved: moved.lineOf?.[FILE_TITLE], older: older.status }));
   await command('File: Revert File');
 
-  // "off": no notes at all. "tab": a file that has notes opens in the file tab of Apostil, at the line that it was opened at (a line after its name in
-  // Quick Open, as a search result has one); the key changes the tab to the editor and back, at the line of the cursor.
+  // "off": no notes at all. "tab": a file opened from VS Code itself (Quick Open) stays in VS Code's editor, with no notes;
+  // the key changes it to the file tab of Apostil at the line of the cursor, and back.
   await setSetting('apostil.notesBesideCode', 'off');
   const off = await stateWhere((now) => now.titles.length === 0 && now.status === '', 4000);
   await setSetting('apostil.notesBesideCode', 'tab');
   await command('View: Close All Editors');
   const tabAt = (line) => frameWhere((lines) => typeof App === 'object' && App.tab?.endsWith('hold_service.py') && App.state?.lines?.join() === lines, `${line},${line}`, 6000);
   await goTo('hold_service.py:245');
+  await sleep(1000); // calm: the editor must not change to the file tab by itself
+  const plainEditor = await stateWhere((now) => !now.webview && now.tabs.join() === 'hold_service.py' && now.titles.length === 0);
+  await page.keyboard.press('Meta+Shift+Comma');
   const inTab = await stateWhere((now) => now.webview && now.tabs.join() === 'hold_service.py');
-  const openedAtLine = await tabAt(245);
+  const atLine = await tabAt(245);
   await page.locator('.editor-group-container.active .tab.active').first().click(); // the keyboard into the tab, as a person clicks
   await page.keyboard.press('Meta+Shift+Comma');
-  const plainEditor = await stateWhere((now) => !now.webview && /hidden$/.test(now.status));
-  await goTo(':208');
-  await page.keyboard.press('Meta+Shift+Comma');
-  const backInTab = await stateWhere((now) => now.webview && now.tabs.join() === 'hold_service.py');
-  const atLine = await tabAt(208);
-  check('with "off" no note and no count shows; with "tab" a file that opens at a line opens in the file tab of Apostil at that line; the key changes the tab to the editor with no notes, and back to the file tab at the line of the cursor',
-    off.titles.length === 0 && off.status === '' && inTab.webview && !!openedAtLine && !plainEditor.webview && plainEditor.titles.length === 0 && backInTab.webview && !!atLine,
-    JSON.stringify({ off: off.status, inTab: inTab.webview, openedAtLine: !!openedAtLine, plain: plainEditor.status, back: backInTab.webview, atLine: !!atLine }));
+  const backInEditor = await stateWhere((now) => !now.webview && now.titles.length === 0);
+  check('with "off" no note and no count shows; with "tab" a file opened from VS Code stays in its editor with no notes; the key changes it to the file tab of Apostil at the line of the cursor, and back',
+    off.titles.length === 0 && off.status === '' && !plainEditor.webview && plainEditor.titles.length === 0 && inTab.webview && !!atLine && !backInEditor.webview,
+    JSON.stringify({ off: off.status, plain: plainEditor.webview, inTab: inTab.webview, atLine: !!atLine, back: backInEditor.webview }));
   await shot('6b-the-setting-tab');
   await setSetting('apostil.notesBesideCode', 'tab'); // the default again, for the rest of the run
   await command('View: Close All Editors');
