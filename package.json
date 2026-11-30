@@ -386,13 +386,13 @@
         "command": "apostil.remark",
         "key": "ctrl+shift+.",
         "mac": "cmd+shift+.",
-        "when": "apostil.pointerOnPage || activeWebviewPanelId == 'apostil.change' || activeWebviewPanelId == 'apostil.home' || activeCustomEditorId == 'apostil.file' || apostil.hasChange && editorTextFocus && editorHasSelection"
+        "when": "apostil.pointerOnPage || activeWebviewPanelId == 'apostil.change' || activeWebviewPanelId == 'apostil.home' || activeCustomEditorId == 'apostil.file' || apostil.hasChange && activeCustomEditorId == 'vscode.markdown.editor' || apostil.hasChange && activeCustomEditorId == 'vscode.markdown.preview.editor' || apostil.hasChange && editorTextFocus && editorHasSelection"
       },
       {
         "command": "apostil.remark",
         "key": "ctrl+shift+[Period]",
         "mac": "cmd+shift+[Period]",
-        "when": "apostil.pointerOnPage || activeWebviewPanelId == 'apostil.change' || activeWebviewPanelId == 'apostil.home' || activeCustomEditorId == 'apostil.file' || apostil.hasChange && editorTextFocus && editorHasSelection"
+        "when": "apostil.pointerOnPage || activeWebviewPanelId == 'apostil.change' || activeWebviewPanelId == 'apostil.home' || activeCustomEditorId == 'apostil.file' || apostil.hasChange && activeCustomEditorId == 'vscode.markdown.editor' || apostil.hasChange && activeCustomEditorId == 'vscode.markdown.preview.editor' || apostil.hasChange && editorTextFocus && editorHasSelection"
       },
       {
         "command": "apostil.toggleNotes",

@@ -37,6 +37,7 @@ import type { Target } from '../shared/look';
 
 let store: Store | undefined;
 const TREE_SHOWS_MS = 300; // how long the tree "Files" shows before it marks the file in front
+const MARKDOWN_VIEWS = ['vscode.markdown.editor', 'vscode.markdown.preview.editor']; // VS Code's own Markdown Editor and Preview
 // The store files that the watcher looks at. SQLite writes to the "-wal" file first; a folder watch on macOS misses those writes.
 const storeFiles = (): string[] => ['apostil.sqlite', 'apostil.sqlite-wal'].map((name) => join(storeFolder(), name));
 
@@ -157,10 +158,24 @@ export function activate(context: vscode.ExtensionContext) {
   const currentChange = (): number | undefined => page.openChange ?? folderChange();
   const updateHasChange = (): void => { void vscode.commands.executeCommand('setContext', 'apostil.hasChange', currentChange() !== undefined); };
 
-  /** Cmd+Shift+.: on the page, a file tab or Home, the comment box at the pointer; else a comment on the lines selected in an editor, in VS Code's input box. */
+  /** Cmd+Shift+. in VS Code's Markdown Editor or Preview, which do not tell an extension the selected text: a comment on the whole file. */
+  const remarkOnMarkdown = async (): Promise<boolean> => {
+    const input = vscode.window.tabGroups.activeTabGroup.activeTab?.input;
+    if (!(input instanceof vscode.TabInputCustom) || !MARKDOWN_VIEWS.includes(input.viewType)) return false;
+    const file = inFolder(input.uri);
+    const changeId = currentChange();
+    if (!file || changeId === undefined) return true;
+    const label = `File ${file}`;
+    const text = await vscode.window.showInputBox({ title: label, prompt: 'Comment on the whole file, or @claude-current to send it to the agent' });
+    if (text?.trim()) page.saveRemark({ type: 'remark', target: { kind: 'file', file, label }, text: text.trim(), to: mentionIn(text) }, changeId);
+    return true;
+  };
+
+  /** Cmd+Shift+.: on the page, a file tab or Home, the comment box at the pointer; in VS Code's Markdown views, a comment on the file; else a comment on the lines selected in an editor, in VS Code's input box. */
   const remark = async (): Promise<void> => {
     if (page.wantsKey()) return page.askForRemark();
     if (home.wantsKey()) return home.askForRemark();
+    if (await remarkOnMarkdown()) return;
     const editor = vscode.window.activeTextEditor;
     const file = editor && !editor.selection.isEmpty ? inFolder(editor.document.uri) : undefined;
     const changeId = currentChange();
