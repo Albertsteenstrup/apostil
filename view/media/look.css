@@ -287,7 +287,7 @@ p.fact{margin:0;padding:8px 12px;color:var(--muted)} /* what a file is, in one l
    A note on lines that the change left alone stays plain. The colours are those of the rows, laid over the card. */
 .mc.add{background:linear-gradient(var(--diff-add-line),var(--diff-add-line)),var(--card);border-color:var(--note-add-edge)}
 .mc.del{background:linear-gradient(var(--diff-del-line),var(--diff-del-line)),var(--card);border-color:var(--note-del-edge)}
-.win .mc{position:relative}
+.win .mc{position:relative;left:auto;right:auto}
 
 /* the list of diffs: every changed file, part by part. The name of a part stays at the top while its files are in view, the head of the file under it */
 .diffs{--dp:calc(var(--size) + 14px)}
@@ -467,7 +467,7 @@ p.fact{margin:0;padding:8px 12px;color:var(--muted)} /* what a file is, in one l
 .mentions .opt .icon{width:14px;height:14px;flex:none}
 .mentions .opt .nm{flex:none;color:var(--ink)}
 .mentions .opt .does{margin-left:auto;padding-left:14px;min-width:0;max-width:240px;overflow:hidden;text-overflow:ellipsis;color:var(--muted);font-size:var(--small);white-space:nowrap}
-.ghost{position:fixed;z-index:30;pointer-events:none;color:var(--faint);font:var(--size) var(--sans);white-space:pre}
+.ghost{position:fixed;z-index:30;pointer-events:none;color:var(--faint);font:var(--size) var(--sans);white-space:pre;overflow:hidden}
 .mentions .none{padding:5px 12px;color:var(--muted);font-size:var(--small)}
 /* The count of open comments in the top bar, beside the switch of views, and the list of all comments under it, not open by default. */
 .cmc{display:inline-flex;align-items:center;gap:5px;margin:-3px 0 -3px 14px;padding:3px 8px;border-radius:13px;color:var(--soft);font-size:var(--small);font-weight:600;line-height:1;cursor:pointer;flex:none}
@@ -1009,7 +1009,7 @@ div.nomap .runpick{margin:0 0 8px}
 .conv .tcode .l{display:flex;min-height:var(--row)}
 .conv .tcode .no{flex:none;width:46px;text-align:right;padding-right:6px;color:var(--faint);position:static;background:none}
 .conv .tcode .g{flex:none;width:18px;text-align:center;color:var(--faint);position:static;background:none}
-.conv .tcode .x{flex:1;min-width:0;white-space:pre-wrap;overflow-wrap:anywhere;line-break:anywhere;tab-size:4;padding-left:var(--hang);text-indent:calc(-1 * var(--hang));padding-right:10px}
+.conv .tcode .x{flex:1;min-width:0;white-space:pre-wrap;overflow-wrap:anywhere;tab-size:4;padding-left:min(var(--hang),30%);text-indent:calc(-1 * min(var(--hang),30%));padding-right:10px}
 .conv .tcode .add{background:var(--diff-add-line)}.conv .tcode .del{background:var(--diff-del-line)}
 .conv .tcode .add .g{color:var(--diff-add-sign)}.conv .tcode .del .g{color:var(--diff-del-sign)}
 .conv .tcode:not(.open) > .early{display:none}

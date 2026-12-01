@@ -376,10 +376,10 @@ const FileIcons = {
 // People of GitHub: the page of a pull request and the list of the side bar draw them with the same parts.
 const TINTS = 6;
 const tint = (login) => [...login].reduce((sum, c) => sum + c.charCodeAt(0), 0) % TINTS;
-/** The avatar: a known product's icon, GitHub's picture, or letters in a circle (one in the size "xs", else two). `size` is "xs", "s", "" or "lg". */
-function avatar(person, size = '', tip = person.login) {
+/** The avatar: a known product's icon, GitHub's picture, or letters in a circle (one in the size "xs" and when faces lie over each other, else two). `size` is "xs", "s", "" or "lg". */
+function avatar(person, size = '', tip = person.login, stacked = false) {
   if (person.icon) return `<span class="av ${size} prodav" title="${esc(tip)}">${ico(person.icon)}</span>`;
-  const letters = esc(person.login.replace(/[^a-zA-Z0-9]/g, '').slice(0, size === 'xs' ? 1 : 2).toUpperCase() || '?');
+  const letters = esc(person.login.replace(/[^a-zA-Z0-9]/g, '').slice(0, size === 'xs' || stacked ? 1 : 2).toUpperCase() || '?');
   return person.avatar
     ? `<img class="av ${size}" src="${esc(person.avatar)}" alt="${letters}" title="${esc(tip)}">`
     : `<span class="av ${size} t${tint(person.login)}" title="${esc(tip)}">${letters}</span>`;
@@ -416,7 +416,7 @@ function reviewerFaces(reviewers, size = 's') {
   const tipOf = (reviewer) => `${reviewer.person.login}: ${(REVIEWER_LOOK[reviewer.state] ?? REVIEWER_LOOK.reviewed)[2]}`;
   const one = (reviewer, index) => {
     const [, look] = REVIEWER_LOOK[reviewer.state] ?? REVIEWER_LOOK.reviewed;
-    return `<span class="rv" style="z-index:${REVIEWERS_SHOWN - index}" title="${esc(tipOf(reviewer))}">${avatar(reviewer.person, size, tipOf(reviewer))}<i class="rb ${look}"></i></span>`;
+    return `<span class="rv" style="z-index:${REVIEWERS_SHOWN - index}" title="${esc(tipOf(reviewer))}">${avatar(reviewer.person, size, tipOf(reviewer), true)}<i class="rb ${look}"></i></span>`;
   };
   const rest = sorted.slice(REVIEWERS_SHOWN);
   // The others are one more face in the row, round and as large as the faces, with their count, behind the third face (look.css), so that it reads as the next person.

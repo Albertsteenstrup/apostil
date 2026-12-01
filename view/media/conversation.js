@@ -249,7 +249,7 @@ const Conversation = (() => {
     const below = number && pull.stack?.entries.find((entry) => entry.number === Number(number));
     if (!below) return esc(text);
     const link = `<a class="stkpull" data-stack-pull="${esc(below.url)}" data-number="${esc(below.number)}" title="${esc(below.title)}">#${esc(below.number)}</a>`;
-    return `${esc(text).replace(`#${esc(below.number)}`, link)}<a class="stk" data-stack-open tabindex="0" title="Show the stack">${stackOpen ? '▾' : '▸'}</a>`;
+    return `<span>${esc(text).replace(`#${esc(below.number)}`, link)}</span><a class="stk" data-stack-open tabindex="0" title="Show the stack">${stackOpen ? '▾' : '▸'}</a>`;
   }
 
   /** The hidden reviewers ("+2") in a small window, on the pointer and on the keyboard focus, with the avatar, the name and the state of each; the plain title goes. */

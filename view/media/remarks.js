@@ -1281,7 +1281,9 @@ const Remarks = (() => {
     el.style.left = `${Math.max(8, Math.min(box.left, innerWidth - el.offsetWidth - 8))}px`;
     el.style.top = `${below ? box.bottom + 6 : box.top - 6 - el.offsetHeight}px`;
     ghost.textContent = shown[lit]?.name.slice(letters.length) ?? '';
-    Object.assign(ghost.style, { left: `${box.right}px`, top: `${box.top}px`, height: `${box.height}px`, lineHeight: `${box.height}px` });
+    const field = (mentions.node.nodeType === 1 ? mentions.node : mentions.node.parentElement)?.closest('[contenteditable], textarea, [data-field]');
+    const edge = field ? field.getBoundingClientRect().right - 4 : innerWidth - 8; // the rest of the name ends at the edge of the field
+    Object.assign(ghost.style, { left: `${box.right}px`, top: `${box.top}px`, height: `${box.height}px`, lineHeight: `${box.height}px`, maxWidth: `${Math.max(0, edge - box.right)}px` });
     el.onmousedown = (event) => {
       event.preventDefault();
       const row = event.target.closest('[data-pick-mention]');
