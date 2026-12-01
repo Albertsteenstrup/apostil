@@ -58,6 +58,15 @@ try {
   {
     const one = await openPage({ viewport: { width: 1400, height: 900 }, deviceScaleFactor: 2 });
     one.on('pageerror', (error) => errors.push(error.message));
+    // The frame of a picture or a film of a node: its line, its width, its dash, and whether it stands on the edge of what it frames.
+    await one.addInitScript(() => {
+      window.frameOf = (g, framed) => {
+        const [frame, shown] = [g.querySelector('.lk-frame'), g.querySelector(framed)];
+        if (!frame || !shown) return null;
+        const [a, b, style] = [frame.getBoundingClientRect(), shown.getBoundingClientRect(), getComputedStyle(frame)];
+        return { line: style.stroke, width: style.strokeWidth, dash: style.strokeDasharray, fits: ['x', 'y', 'width', 'height'].every((side) => Math.abs(a[side] - b[side]) <= 0.5) };
+      };
+    });
     const drawnAt = async (file, query) => { await one.goto(`file://${file}${query}`); await drawn(one); };
     const sent = () => one.evaluate(() => window.apostilSent.at(-1));
     const node = (key) => `#view :is(g.node, g.image-shape)[id*="flowchart-${key}-"]`;
@@ -98,6 +107,7 @@ try {
         const at = (key) => document.querySelector(`#view :is(g.node, g.image-shape)[id*="flowchart-${key}-"]`);
         const shape = (g) => g.querySelector('.label-container');
         return {
+          frame: frameOf(at('writing'), 'image'), plainLine: getComputedStyle(shape(at('data'))).stroke,
           fill: getComputedStyle(shape(at('lending'))).fill,
           cylinder: shape(at('data')).tagName === 'path' || !!shape(at('data')).querySelector('path'),
           picture: at('writing').classList.contains('image-shape') && /example-look\/.+\.png$/.test(at('writing').querySelector('image').getAttribute('href')),
@@ -109,8 +119,9 @@ try {
       slots[key].low = (await one.evaluate(lookOfPage, !!theme)).normal.low;
       await takePicture(one, `201-look-${key}-home.png`);
     }
-    const slotsHold = (seen) => seen.fill !== 'rgb(255, 255, 255)' && seen.cylinder && seen.picture && seen.button && seen.services === 3 && seen.errors && seen.arrow.join() === 'L_jobs_lending' && !seen.low.length;
-    check('the look of the example, in the look "Apostil" and in the dark theme: the colour of the lending nodes with words that read, the shape of the database, a picture in place of a node, a button and the logos on the night jobs, the corner of the second set, and one coloured wider arrow',
+    const slotsHold = (seen) => seen.fill !== 'rgb(255, 255, 255)' && seen.cylinder && seen.picture
+      && seen.frame?.fits && seen.frame.line.startsWith('rgb') && seen.frame.line !== seen.plainLine && seen.frame.width === '2px' && seen.frame.dash === '6px, 4px' && seen.button && seen.services === 3 && seen.errors && seen.arrow.join() === 'L_jobs_lending' && !seen.low.length;
+    check('the look of the example, in the look "Apostil" and in the dark theme: the colour of the lending nodes with words that read, the shape of the database, a picture in place of a node with the dashed wider line of its rule round its edge, a button and the logos on the night jobs, the corner of the second set, and one coloured wider arrow',
       slotsHold(slots.apostil) && slotsHold(slots.dark), JSON.stringify(slots));
     // A stack: the pointer spreads it and opens its window with each value, its count of places, what the code does with it and its named things.
     // A value with several places and no level under the node lists them, grouped by named thing; a click on a row opens that file at its line.
@@ -155,13 +166,13 @@ try {
     await one.click(`${node('jobs')} .mk-button`);
     const button = await sent();
     await drawnAt(homeFile, '?look=1&diagram=member-areas');
-    const still = await one.evaluate((holds) => { const video = document.querySelector('#view video'); return { paused: video.paused, at: video.currentTime, name: document.querySelector(holds).textContent.trim() }; }, node('holds'));
+    const still = await one.evaluate((holds) => { const video = document.querySelector('#view video'); return { paused: video.paused, at: video.currentTime, name: document.querySelector(holds).textContent.trim(), frame: frameOf(document.querySelector(holds), 'foreignObject:has(> .lk-film)') }; }, node('holds'));
     await one.click('#view .lk-play');
     await one.waitForFunction(() => !document.querySelector('#view video').paused, null, { timeout: 5000 });
     const playing = await one.evaluate(() => ({ muted: document.querySelector('#view video').muted, crumb: document.getElementById('crumb').textContent }));
-    check('a picture in place of a node takes a click like any node: one click focuses it and its card, and alone "Open" in its window opens it; a film shows its first frame and plays, with no sound, only on a click, and its play mark is no word of the name of the node; a button opens its file at its line',
+    check('a picture in place of a node takes a click like any node: one click focuses it and its card, and alone "Open" in its window opens it; a film shows its first frame and plays, with no sound, only on a click through the solid wider line of its rule round its edge, and its play mark is no word of the name of the node; a button opens its file at its line',
       pictureFocus === 'writing' && picture?.type === 'showInTree' && picture.paths.join() === 'docs/,README.md' && button?.type === 'target' && button.target.file === 'src/library/night_jobs.py' && button.target.line === 516
-        && still.paused && still.at === 0 && still.name === 'Holds: books to wait for' && playing.muted && playing.crumb === 'Home›The areas of the member page', JSON.stringify({ pictureFocus, picture, button, still, playing }));
+        && still.paused && still.at === 0 && still.name === 'Holds: books to wait for' && still.frame?.fits && still.frame.width === '2px' && still.frame.dash === 'none' && playing.muted && playing.crumb === 'Home›The areas of the member page', JSON.stringify({ pictureFocus, picture, button, still, playing }));
     // A service icon shows in one place only:
     // a note has no corner for the services, and the icon of its service line has its middle at the middle of the text, and in the window of a step it starts where the note does.
     /** The icon of the first service line: its middle against the middle of the name beside it, and its left edge. */

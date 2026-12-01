@@ -827,13 +827,27 @@ const Marks = (() => {
     if (slots['box.width']) g.classList.add('lk-wide');
   }
 
-  /** Puts a picture or a film in place of the blank picture of a node. A film shows its first frame with a play mark and plays, with no sound, only on a click. */
+  /** Gives a drawn thing the place of another: its x, y, width, height and transform. */
+  function placeLike(to, from) {
+    for (const name of ['x', 'y', 'width', 'height', 'transform']) if (from.hasAttribute(name)) to.setAttribute(name, from.getAttribute(name));
+  }
+
+  /**
+   * Puts a picture or a film in place of the blank picture of a node. A film shows its first frame with a play mark and plays, with no sound, only on a click.
+   * A picture has no line of its own: the line colour, width and dash of the box go on a frame of the size of the picture, over its edge.
+   */
   function fill(g, content) {
     const image = g.querySelector('image');
     if (!image) return;
+    if (g.matches('.lk-line, .lk-wide, .lk-dashed')) {
+      const frame = document.createElementNS(SVG_NS, 'rect');
+      placeLike(frame, image);
+      frame.setAttribute('class', 'lk-frame');
+      image.after(frame);
+    }
     if (!content.film) return void image.setAttribute('href', content.address);
     const holder = document.createElementNS(SVG_NS, 'foreignObject');
-    for (const name of ['x', 'y', 'width', 'height', 'transform']) if (image.hasAttribute(name)) holder.setAttribute(name, image.getAttribute(name));
+    placeLike(holder, image);
     holder.innerHTML = `<div xmlns="http://www.w3.org/1999/xhtml" class="lk-film"><video muted playsinline preload="metadata" src="${esc(content.address)}"></video><button class="lk-play" title="Play the film" aria-label="Play the film"></button></div>`;
     image.replaceWith(holder);
     const [video, play] = [holder.querySelector('video'), holder.querySelector('.lk-play')];
@@ -1096,8 +1110,8 @@ const Marks = (() => {
     for (const g of svg.querySelectorAll('g.node, g.image-shape')) {
       const thing = things[ctx.nodeKey(g)];
       if (!thing) continue;
-      if (filled[thing.node]) fill(g, filled[thing.node]);
       paintBox(g, thing.slots);
+      if (filled[thing.node]) fill(g, filled[thing.node]);
       const icon = look.files[thing.slots['text.icon']];
       if (icon) g.style.setProperty('--lk-icon', `url("${icon}")`);
       const shown = drawCorners(g, boxOf(g), thing.slots, thing.marks, look, spread, {

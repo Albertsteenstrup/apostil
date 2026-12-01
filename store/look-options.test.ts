@@ -126,7 +126,8 @@ test('set-look --check saves nothing and removes no file; a wrong kind, slot, fi
   assert.deepEqual(checked, {
     ok: true, problems: [],
     changes: [
-      'Rule 1: 8 nodes get a colour.', 'Rule 2: 1 node gets a shape.', 'Rule 3: 1 node gets a picture.', 'Rule 4: 1 node gets a film.',
+      'Rule 1: 8 nodes get a colour.', 'Rule 2: 1 node gets a shape.', 'Rule 3: 1 node gets a picture, a line colour, a line width and a dashed or solid line.',
+      'Rule 4: 1 node gets a film, a line colour and a line width.',
       'Rule 5: 1 node gets a new upper-left corner.', 'Rule 6: 1 arrow gets a colour and a width.', 'Rule 7: 0 steps get a line colour and a line width.',
       'Rule 8: 0 notes get a colour of the bar.',
     ],
