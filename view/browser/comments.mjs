@@ -785,8 +785,13 @@ try {
   // All diffs: the comment pointer on "Diffs" in the switch picks every diff of the change, from any view; on "Diffs" the key and Enter pick them too.
   await page.evaluate(() => { App.page.remarks = []; App.render(); });
   await toTheChange();
+  const diffsTab = await page.locator('.switch a[data-view="diffs"]').boundingBox();
+  await page.mouse.move(diffsTab.x + diffsTab.width / 2, diffsTab.y + diffsTab.height / 2);
+  await page.keyboard.press('Meta+Shift+Period');
+  const diffsAimed = await page.$eval('.switch a[data-view="diffs"]', (el) => el.classList.contains('aim') && getComputedStyle(el).outlineStyle);
+  await page.keyboard.press('Escape');
   await keyOn('.switch a[data-view="diffs"]');
-  const allDiffs = { where: await cardWhere(), view: await page.evaluate(() => App.state.view ?? '') };
+  const allDiffs = { aimed: diffsAimed, where: await cardWhere(), view: await page.evaluate(() => App.state.view ?? '') };
   await page.keyboard.type('Review every diff of this change.');
   await page.keyboard.press('Enter');
   await page.waitForFunction(() => document.querySelector('.cbox.card .cth .msg.mine'), null, { timeout: 3000 }).catch(() => {});
@@ -810,8 +815,8 @@ try {
   allDiffs.byAgent = (await cardNow())?.messages;
   await closeCard();
   const fileCount = await page.evaluate(() => App.page.files.length);
-  check('the comment pointer on "Diffs" in the switch comments on every diff of the change, from another view and without going there, and the mark of the thread stands on "Diffs"; on "Diffs" the key and Enter comment on every diff too; a comment of a reviewing agent stands at the left with its name and icon',
-    allDiffs.where.startsWith(`All diffs, ${fileCount} files (+`) && allDiffs.view !== 'diffs' && allDiffs.sent === 'diffs' && allDiffs.mark === 1 && allDiffs.byKey === allDiffs.where
+  check('the comment pointer on "Diffs" in the switch outlines it and comments on every diff of the change, from another view and without going there, and the mark of the thread stands on "Diffs"; on "Diffs" the key and Enter comment on every diff too; a comment of a reviewing agent stands at the left with its name and icon',
+    allDiffs.aimed === 'solid' && allDiffs.where.startsWith(`All diffs, ${fileCount} files (+`) && allDiffs.view !== 'diffs' && allDiffs.sent === 'diffs' && allDiffs.mark === 1 && allDiffs.byKey === allDiffs.where
       && /^agent:left:Codex:agents\/codex\.svg:tip$/.test(allDiffs.byAgent?.[0] ?? ''),
     JSON.stringify({ fileCount, ...allDiffs }));
   await shot('43-a-comment-on-all-diffs');

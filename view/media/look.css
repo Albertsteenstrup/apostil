@@ -360,6 +360,7 @@ p.fact{margin:0;padding:8px 12px;color:var(--muted)} /* what a file is, in one l
 .stage .edgeLabel:is(.aim,.near) span.edgeLabel{box-shadow:0 0 0 1.5px var(--teal);border-radius:3px}
 .stage .edgeLabel.flash span.edgeLabel{box-shadow:0 0 0 2px var(--teal);background:var(--tealsoft)!important;border-radius:3px}
 .stage svg:is(.aim,.near,.flash),:is(.sec .sh,.tabs .title,.tabs a.on,.crumb b,.dfile .dh,.trw,.mc,.f):is(.aim,.near){outline:1.5px solid var(--tealline);outline-offset:-1.5px;border-radius:4px}
+.switch a.aim{outline:1.5px solid var(--tealline);outline-offset:3px;border-radius:4px} /* "Diffs" under the comment icon: a comment on every diff */
 :is(.sec .sh,.tabs .title,.tabs a.on,.crumb b,.dfile .dh,.fh,.trw,.mc,.f).flash{outline:2px solid var(--teal);outline-offset:-2px;border-radius:4px}
 .f.near,.l.aim{background:var(--region)}
 .cn .code .l.near{background:var(--teallit)} /* the lines of the comment whose card is open */
