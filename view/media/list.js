@@ -282,7 +282,7 @@ function askMenu() {
 }
 
 window.addEventListener('message', (event) => {
-  if (event.source !== window.parent) return; // only VS Code, not a frame of a dev server in a drawing (media/live.js)
+  if (fromFrame(event)) return;
   const message = event.data;
   if (message?.type === 'rows') {
     look = message.look;

@@ -29,7 +29,7 @@ const Remarks = (() => {
   document.addEventListener('mouseout', (event) => {
     if (!event.relatedTarget) { away(); tell({ type: 'pointer', on: false }); } // the pointer left the page
   });
-  window.addEventListener('message', (event) => { if (event.source === window.parent && event.data?.type === 'away') away(); }); // VS Code saw work in an editor
+  window.addEventListener('message', (event) => { if (!fromFrame(event) && event.data?.type === 'away') away(); }); // VS Code saw work in an editor
 
   // A click outside the card closes it; a new comment with text asks first, and that click does nothing else. A click outside the list closes it.
   let swallow = false;

@@ -424,8 +424,14 @@ function reviewerFaces(reviewers, size = 's') {
   return `<span class="rvs">${sorted.slice(0, REVIEWERS_SHOWN).map(one).join('')}${more}</span>`;
 }
 
+/** True when a message comes from a frame inside this page (a dev server in a drawing, media/live.js), not from VS Code: no listener takes it. */
+function fromFrame(event) {
+  for (let one = event.source; one && one !== one.parent; one = one.parent) if (one.parent === window) return true;
+  return false;
+}
+
 window.addEventListener('message', (event) => {
-  if (event.source !== window.parent || event.data?.type !== 'answer') return;
+  if (fromFrame(event) || event.data?.type !== 'answer') return;
   waiting.get(event.data.id)?.(event.data.value);
   waiting.delete(event.data.id);
 });
