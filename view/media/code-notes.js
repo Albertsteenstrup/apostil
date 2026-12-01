@@ -840,7 +840,9 @@ function filesByPart(page = App.page) {
   const rows = (paths) => paths.map((path) => slots.things.get(path));
   const order = Look.listOrder(rows(shown.flatMap((group) => group.paths)), page.look);
   if (order.group && order.group !== 'part') return Look.orderRows(rows(shown.flatMap((group) => group.paths)), order).map(({ group, rows: own }) => ({ name: String(group || 'none'), paths: own.map((row) => row.id) }));
-  return shown.map((group) => ({ ...group, paths: Look.orderRows(rows(group.paths), order)[0].rows.map((row) => row.id) }));
+  // A part that holds a file that the rule puts "first" comes first, in the order of those files.
+  const lead = (group) => Math.min(...group.paths.map((path) => Look.firstPlace(order.first ?? [], path)));
+  return shown.map((group) => ({ ...group, paths: Look.orderRows(rows(group.paths), order)[0].rows.map((row) => row.id) })).sort((a, b) => lead(a) - lead(b));
 }
 
 /** The slots that the look gives each file of the list of diffs, by path ({} with no look); `things` holds the file as a thing of the look. */
@@ -893,7 +895,8 @@ function drawDiffs(into, { scroller, part, closed = false, rows = false }) {
     group.rest = group.paths.filter((path) => !group.first.includes(path));
   }
   // Each part is a group of its own, so that its name stays at the top only while its files are in view.
-  into.innerHTML = `<div class="diffs${rows ? ' rows' : ''}">` + groups.map((group, index) => `<div class="dgroup"><div class="dp"${of(group)}>${esc(group.name)}</div>${group.first.map((path) => block(path, group)).join('')}`
+  // The list of every file is a thing of its own: the comment icon on it, off a file and its lines, comments on every diff.
+  into.innerHTML = `<div class="diffs${rows ? ' rows' : ''}"${part ? '' : ` ${Places.attrs({ kind: 'diffs' })}`}>` + groups.map((group, index) => `<div class="dgroup"><div class="dp"${of(group)}>${esc(group.name)}</div>${group.first.map((path) => block(path, group)).join('')}`
     + (group.rest.length ? `<a class="dmore" data-more-files="${index}"${of(group)}>${plural(group.rest.length, 'more file')} in ${esc(group.name)}</a>` : '') + '</div>').join('') + '</div>';
   const el = into.firstChild;
   el.scroller = scroller; // the code of each file draws its rows as this scrolls

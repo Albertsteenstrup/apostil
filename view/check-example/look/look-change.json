@@ -16,7 +16,7 @@
   { "pick": { "kind": "no-part" }, "show": { "folded": true } },
   { "pick": { "kind": "part-link" }, "arrow": { "dashed": true }, "content": { "words": "{words} (+{added})" } },
   { "pick": { "kind": "diff-file", "paths": ["tests/"] }, "show": { "shown": false } },
-  { "pick": { "kind": "diff-file" }, "order": { "by": "added", "down": true } },
+  { "pick": { "kind": "diff-file" }, "order": { "by": "added", "down": true, "first": ["db/"] } },
   { "pick": { "kind": "change-view" }, "order": { "first": ["diffs"] } },
   { "pick": { "kind": "open-point" }, "order": { "group": "file" } },
   { "pick": { "kind": "thread", "where": { "state": "answered" } }, "box": { "color": "#15803d" } },

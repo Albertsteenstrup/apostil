@@ -799,6 +799,18 @@ try {
   await closeCard();
   allDiffs.mark = await page.$$eval('.switch a[data-view="diffs"] .cb', (all) => all.length);
   await toDiffs();
+  // The comment icon on the list of diffs, off a file (here the name of the first part, above the first file), outlines the whole list once and comments on every diff.
+  const firstPart = await page.locator('.diffs.rows .dp').first().boundingBox();
+  await page.mouse.move(firstPart.x + 10, firstPart.y + firstPart.height / 2);
+  await page.keyboard.press('Meta+Shift+Period');
+  allDiffs.listAim = await page.evaluate(() => {
+    const list = document.querySelector('.diffs.rows');
+    return { aimed: list.classList.contains('aim'), line: getComputedStyle(list).outlineStyle, files: list.querySelectorAll('.aim').length };
+  });
+  await page.mouse.click(firstPart.x + 10, firstPart.y + firstPart.height / 2);
+  await page.waitForSelector(`${boxField}:focus`, { timeout: 3000 }).catch(() => {});
+  allDiffs.fromList = await cardWhere();
+  await closeCard();
   await page.mouse.move(700, 420);
   await page.keyboard.press('Meta+Shift+Period');
   await page.keyboard.press('Enter');
@@ -815,8 +827,8 @@ try {
   allDiffs.byAgent = (await cardNow())?.messages;
   await closeCard();
   const fileCount = await page.evaluate(() => App.page.files.length);
-  check('the comment pointer on "Diffs" in the switch outlines it and comments on every diff of the change, from another view and without going there, and the mark of the thread stands on "Diffs"; on "Diffs" the key and Enter comment on every diff too; a comment of a reviewing agent stands at the left with its name and icon',
-    allDiffs.aimed === 'solid' && allDiffs.where.startsWith(`All diffs, ${fileCount} files (+`) && allDiffs.view !== 'diffs' && allDiffs.sent === 'diffs' && allDiffs.mark === 1 && allDiffs.byKey === allDiffs.where
+  check('the comment pointer on "Diffs" in the switch outlines it and comments on every diff of the change, from another view and without going there, and the mark of the thread stands on "Diffs"; on the list of diffs, off a file, it outlines the whole list once and comments on every diff; on "Diffs" the key and Enter comment on every diff too; a comment of a reviewing agent stands at the left with its name and icon',
+    allDiffs.aimed === 'solid' && allDiffs.listAim?.aimed && allDiffs.listAim.line === 'solid' && allDiffs.listAim.files === 0 && allDiffs.fromList === allDiffs.where && allDiffs.where.startsWith(`All diffs, ${fileCount} files (+`) && allDiffs.view !== 'diffs' && allDiffs.sent === 'diffs' && allDiffs.mark === 1 && allDiffs.byKey === allDiffs.where
       && /^agent:left:Codex:agents\/codex\.svg:tip$/.test(allDiffs.byAgent?.[0] ?? ''),
     JSON.stringify({ fileCount, ...allDiffs }));
   await shot('43-a-comment-on-all-diffs');

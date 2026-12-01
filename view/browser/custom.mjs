@@ -358,8 +358,8 @@ try {
     const groups = [...document.querySelectorAll('.half.right .dgroup')].map((group) => [...group.querySelectorAll('.dfile')].map((row) => row.dataset.file));
     return { groups, sorted: groups.every((paths) => paths.every((path, at) => !at || added(paths[at - 1]) >= added(path))), all: App.page.files.length, tests: App.page.files.filter((file) => file.path.startsWith('tests/')).length };
   });
-  check('the list of diffs shows the files of each part in the order of the rule and leaves out the files of the rule; the card still counts every file of the change',
-    list.groups.length > 2 && list.sorted && list.tests === 2 && !list.groups.flat().some((path) => path.startsWith('tests/')) && change.row.endsWith(`${list.all} files`), JSON.stringify(list));
+  check('the list of diffs shows the files of each part in the order of the rule, with the part of the files under "db/" first, and leaves out the files of the rule; the card still counts every file of the change',
+    list.groups.length > 2 && list.groups[0][0] === 'db/migrations/0042_holds.sql' && list.sorted && list.tests === 2 && !list.groups.flat().some((path) => path.startsWith('tests/')) && change.row.endsWith(`${list.all} files`), JSON.stringify(list));
 
   // "Diffs" opens first when the rule says so, and the switch has it first.
   await two.goto(`file://${pageFile}?look=change`);

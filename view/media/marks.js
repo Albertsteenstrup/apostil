@@ -103,9 +103,12 @@ const Marks = (() => {
    * Rows of a list in the order of the slot "order": the ids of "first" first, in their order, then by the field "by" ("down": the largest first);
    * with "group", the rows of one value of that field together, the groups in the order of their first row. Returns [{ group, rows }].
    */
+  /** The place of an id in the ids of a rule that come first; an id there that ends with "/" holds every id under it. None: after them all. */
+  const firstPlace = (first, id) => { const at = first.findIndex((one) => one === id || (one.endsWith('/') && String(id).startsWith(one))); return at < 0 ? first.length : at; };
+
   function orderRows(rows, order = {}) {
     const { by, down, group, first = [] } = order;
-    const placeOf = (row) => { const at = first.indexOf(row.id); return at < 0 ? first.length : at; };
+    const placeOf = (row) => firstPlace(first, row.id);
     const compare = (a, b) => {
       const [x, y] = [a.fields?.[by], b.fields?.[by]];
       const sign = typeof x === 'number' && typeof y === 'number' ? x - y : String(x ?? '').localeCompare(String(y ?? ''));
@@ -707,7 +710,7 @@ const Marks = (() => {
   const shownInOrder = (rows, look) => (look ? orderRows(rows.filter((row) => slotsIn(look, row)['show.shown'] !== false), listOrder(rows, look))[0].rows : rows);
 
   const pure = {
-    covers, keyOf, holds, marksIn, picks, resolve, fieldsOf, fillText, fillWords, orderRows, thingsOf, edgesOf, shownFlow, targetWords, inputWords, windowOf, hasWindow, setPages,
+    covers, keyOf, holds, marksIn, picks, resolve, fieldsOf, fillText, fillWords, firstPlace, orderRows, thingsOf, edgesOf, shownFlow, targetWords, inputWords, windowOf, hasWindow, setPages,
     spreadOf, stackOf, namedThings, boxColors, lineColors, contrast, parse, SHOWN, READS,
     boxesOf, drawingOf, openSteps, headOf, wordsHtml,
     DATA_FILE, slotsIn, threadsOf, threadThing, pointThing, stepThings, diagramThing, changeThings, lineThing, marginThings, fileThings, listOrder, shownInOrder,

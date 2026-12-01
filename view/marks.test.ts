@@ -197,6 +197,9 @@ test('words with fields are filled in and escaped; an order puts the ids of "fir
   assert.deepEqual(ids(Marks.orderRows(rows, { by: 'size' })), [':cadb']);
   assert.deepEqual(ids(Marks.orderRows(rows, { by: 'size', down: true, first: ['c'] })), [':cbda']);
   assert.deepEqual(ids(Marks.orderRows(rows, { by: 'size', group: 'kind' })), ['x:ca', 'y:db']);
+  // A path in "first" that ends with "/" holds every path under it, and only those.
+  const files = ['src/app.ts', 'web/src/ui/button.tsx', 'web/src/uix.ts', 'web/src/ui/table.tsx'].map((id) => ({ id, fields: {} }));
+  assert.deepEqual(Marks.orderRows(files, { first: ['web/src/ui/'] })[0].rows.map((row: { id: string }) => row.id), ['web/src/ui/button.tsx', 'web/src/ui/table.tsx', 'src/app.ts', 'web/src/uix.ts']);
 });
 
 test('a window of the pointer from sections: the order and the width of the rule, without the sections that it does not name, and the lines of what a click does first', () => {

@@ -556,7 +556,7 @@ export const LOOK_PARTS = {
       example: { pick: ONE_NODE, show: { shown: false } },
     },
     order: {
-      what: 'the order of the rows of a list: "by" a field, "down" for the largest first, "group" by a field, and the ids that come "first"', area: 'lists',
+      what: 'the order of the rows of a list: "by" a field, "down" for the largest first, "group" by a field, and the ids that come "first" (an id that ends with "/" holds every path under it; in the list of diffs the part of such a file comes first too)', area: 'lists',
       fields: { by: 'field', down: 'yes', group: 'field', first: 'ids' }, words: ['sort', 'order', 'group', 'pin', 'first', 'top'],
       gets: { by: 'an order', down: 'an order', group: 'groups', first: 'rows that come first' },
       example: { pick: { kind: 'panel' }, order: { by: 'level', first: ['<diagram>'] } },
