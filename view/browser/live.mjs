@@ -11,10 +11,10 @@ const homeFile = fileURLToPath(new URL('../media/home.html', import.meta.url));
 const PORT = 47819;
 const LIVE = '#c026d3'; // the colour of a made-up live part: no picture of the example has it
 
-// The page of parts posts that it is ready, then draws a box of the live colour at each place that it gets, at its scale, and posts the keys that it drew with the number of the
-// message. The page of one part
+// The page of parts posts that it is ready, then draws a part of the live colour at each place that it gets, at its scale, and posts the keys that
+// it drew, the own size of each part (360 by 210, half of its picture) and the number of the message. The page of one part
 // is a box of 140 pixels, and posts its height.
-const PARTS = `<!doctype html><html><head><meta charset="utf-8"><style>html,body{margin:0;background:transparent}.part{position:absolute;transform-origin:0 0;background:${LIVE}}</style></head><body><script>
+const PARTS = `<!doctype html><html><head><meta charset="utf-8"><style>html,body{margin:0;background:transparent}.part{position:absolute;transform-origin:0 0;overflow:hidden}.own{width:360px;height:210px;background:${LIVE}}</style></head><body><script>
 addEventListener('message', (event) => {
   if (event.data?.apostil !== 'parts') return;
   document.body.replaceChildren(...event.data.boxes.map((box) => {
@@ -23,9 +23,11 @@ addEventListener('message', (event) => {
     part.dataset.key = box.key;
     part.dataset.part = box.part;
     Object.assign(part.style, { left: box.x + 'px', top: box.y + 'px', width: box.width + 'px', height: box.height + 'px', transform: 'scale(' + box.scale + ')' });
+    part.innerHTML = '<div class="own"></div>';
     return part;
   }));
-  requestAnimationFrame(() => parent.postMessage({ apostil: 'shown', keys: event.data.boxes.map((box) => box.key), at: event.data.at }, '*'));
+  const sizes = Object.fromEntries([...document.querySelectorAll('.part')].map((part) => [part.dataset.key, [part.firstChild.offsetWidth, part.firstChild.offsetHeight]]));
+  requestAnimationFrame(() => parent.postMessage({ apostil: 'shown', keys: event.data.boxes.map((box) => box.key), sizes, at: event.data.at }, '*'));
 });
 parent.postMessage({ apostil: 'ready', scheme: getComputedStyle(document.documentElement).colorScheme }, '*');
 </script></body></html>`;
@@ -63,7 +65,7 @@ const state = (page) => page.evaluate((at) => {
   return {
     under: children.indexOf(frame) < children.findIndex((one) => one.tagName === 'svg'), on: frame.classList.contains('on'), live: g.classList.contains('lk-live-on'), scheme: frame.style.colorScheme,
     picture: getComputedStyle(image).opacity, line: !!g.querySelector('.lk-frame'), box: [box.left - card.left, box.top - card.top, box.width, box.height],
-    middle: [box.left + box.width / 2, box.top + box.height / 2], scale: box.width / image.width.baseVal.value,
+    middle: [box.left + box.width / 2, box.top + box.height / 2], scale: box.width / image.width.baseVal.value, size: [image.width.baseVal.value, image.height.baseVal.value],
   };
 }, node);
 const drewn = (page) => page.frames().find((one) => one.url() === `http://localhost:${PORT}/parts/`).evaluate(() => [...document.querySelectorAll('.part')].map((part) => {
@@ -79,7 +81,8 @@ try {
   page.on('pageerror', (error) => errors.push(error.message));
   await page.goto(`file://${homeFile}?look=live`);
   await drawn(page);
-  await liveOn(page);
+  // The box takes the own size of the part when the page posts it: the diagram draws once more.
+  await page.waitForFunction((at) => document.querySelector('iframe.lk-live.on') && document.querySelector(`${at} image`)?.width.baseVal.value === 360, node, { timeout: 10000 });
 
   // At rest: one frame under the drawing, the part drawn live over the place of its picture, which hides; the line of its rule stays over it.
   const rest = await state(page);
@@ -87,8 +90,8 @@ try {
   let color = '';
   for (let tries = 0; tries < 30 && color !== LIVE; tries += 1) color = await colorAt(page, ...rest.middle); // the frame paints in a process of its own, a little later
   await takePicture(page, '700-live-part-in-its-box.png');
-  check('a node whose look gives it a live part: one frame lies under the drawing in the colour scheme of its page, which draws the part at the place and size of the picture; the picture hides, the line of the rule stays, and the part shows through the drawing',
-    rest.under && rest.on && rest.live && rest.scheme === 'light' && rest.picture === '0' && rest.line && parts.length === 1 && parts[0].part === 'holds-panel' && fits(parts[0].box, rest.box) && color === LIVE,
+  check('a node whose look gives it a live part: one frame lies under the drawing in the colour scheme of its page, which draws the part in its box; the box takes the own size of the part, the picture hides, the line of the rule stays, and the part shows through the drawing',
+    rest.under && rest.on && rest.size.join() === '360,210' && rest.live && rest.scheme === 'light' && rest.picture === '0' && rest.line && parts.length === 1 && parts[0].part === 'holds-panel' && fits(parts[0].box, rest.box) && color === LIVE,
     JSON.stringify({ rest, parts, color }));
 
   // A zoom shows the pictures while it moves, then the part live again at its new place.

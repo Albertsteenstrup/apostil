@@ -764,6 +764,7 @@ document.addEventListener('click', (event) => {
 });
 
 // Messages from VS Code: new data with the path, a new path, a diagram of the map to show (a step back along the path), and the comment key.
+addEventListener('apostil-live-size', () => Home.render()); // a live part has another size than its picture (media/live.js)
 window.addEventListener('message', (event) => {
   const message = event.data;
   if (message?.type === 'data') {

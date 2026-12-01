@@ -575,6 +575,7 @@ document.addEventListener('keydown', (event) => {
 });
 
 // Messages from VS Code: new data (for a file tab with its file and lines), a place to show, and the remark key.
+addEventListener('apostil-live-size', () => App.render()); // a live part has another size than its picture (media/live.js)
 window.addEventListener('message', (event) => {
   const message = event.data;
   if (message?.type === 'data') {

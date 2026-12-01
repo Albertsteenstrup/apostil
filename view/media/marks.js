@@ -782,7 +782,7 @@ const Marks = (() => {
       } else if (content?.words) lines.push(`  ${node}@{ label: "${quote(fillWords(content.words, thing.fields))}" }`);
       const file = content && (content.picture ?? content.film);
       const address = file && look.files[file];
-      const size = address && await sizeOf(address, !!content.film);
+      const size = address && ((content.live && Live.sizeOf(content.live)) || await sizeOf(address, !!content.film));
       if (size) {
         lines.push(`  ${node}@{ img: "${BLANK}", label: "${quote(diagram.graph.nodes[node] ?? node)}", pos: "b", w: ${size.width}, h: ${size.height} }`);
         filled[node] = { address, film: !!content.film, live: content.live, ...size };

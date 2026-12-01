@@ -1,12 +1,16 @@
 // Parts drawn live by a dev server of the repo, in the boxes of a diagram whose look gives them "live" beside a picture. One frame for each page of
 // parts lies under the drawing, so the line of a box, its corners, a click and the comment icon stay Apostil's. The page gets the places of the
 // parts that show when it posts that it is ready and on each move, with the number of that message, and posts the keys that it drew with the same number; when no newer message went out since,
-// those boxes hide their pictures. So while the diagram moves, or when the page does not answer, every box shows its picture, which also gives
-// the size of the box.
+// those boxes hide their pictures. So while the diagram moves, or when the page does not answer, every box shows its picture. The box takes the
+// size of its picture until the page posts the own size of the part; then the diagram draws again with the box at that size.
 'use strict';
 
 const Live = (() => {
   const LEAST = 0.5; // a part shows live when it is drawn at half its size or more, as a smaller one does not read
+  const SIZES = new Map(); // a live part (its address) -> its own size, as its page measured it
+
+  /** The own size of a live part, once its page measured it; until then the box has the size of its picture. */
+  const sizeOf = (live) => SIZES.get(live);
 
   /** The theme of the page: VS Code's dark themes, else light. */
   const scheme = () => (document.body.matches('.vscode-dark, .vscode-high-contrast:not(.vscode-high-contrast-light)') ? 'dark' : 'light');
@@ -72,6 +76,16 @@ const Live = (() => {
       }
       if (event.data?.apostil !== 'shown' || event.data.at !== sent || !Array.isArray(event.data.keys)) return;
       show(event.data.keys.map(String));
+      let sized = false;
+      parts.forEach((part, at) => {
+        const size = event.data.sizes?.[String(at)];
+        if (!Array.isArray(size) || size.length !== 2 || !size.every((one) => Number.isFinite(one) && one >= 1)) return;
+        const [width, height] = size.map(Math.round);
+        if (Math.abs(width - part.width) <= 1 && Math.abs(height - part.height) <= 1) return;
+        SIZES.set(part.live, { width, height });
+        sized = true;
+      });
+      if (sized) dispatchEvent(new Event('apostil-live-size')); // the page draws the diagram again, each box at the size of its part
     };
     addEventListener('message', heard);
     new MutationObserver(send).observe(svg, { attributes: true, attributeFilter: ['viewBox'] });
@@ -84,5 +98,5 @@ const Live = (() => {
     if (frame) frame.style.height = `${Math.min(900, Math.max(40, Math.round(event.data.height)))}px`;
   });
 
-  return { attach };
+  return { attach, sizeOf };
 })();
