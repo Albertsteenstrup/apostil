@@ -720,25 +720,26 @@ const Marks = (() => {
   const SVG_NS = 'http://www.w3.org/2000/svg';
   const FILL = new Map(); // an icon (its address) -> true when it fills its square: it is drawn to the edge of a rounded square
   const SIZES = new Map(); // a picture or a film (its address) -> its size, or null when it does not load
-  const MOST = { width: 180, height: 120 }; // a picture or a film in place of a node fits this box
   const quote = (text) => String(text).replace(/"/g, '#quot;');
 
-  /** The size of a picture or a film, scaled down to fit MOST; null when the file does not load, so that the node keeps the default box. */
+  /**
+   * The size of a picture or a film, in its own pixels, so that the pictures of a diagram keep their sizes to each other; null when the file does not
+   * load, so that the node keeps the default box. The diagram as a whole fits its panel.
+   */
   function sizeOf(address, film) {
     if (!SIZES.has(address)) {
       SIZES.set(address, new Promise((done) => {
-        const fit = (width, height) => { const scale = Math.min(1, MOST.width / width, MOST.height / height); return { width: Math.round(width * scale), height: Math.round(height * scale) }; };
         const late = setTimeout(() => done(null), 4000);
         if (film) {
           const video = document.createElement('video');
           video.preload = 'metadata';
           video.muted = true;
-          video.onloadedmetadata = () => { clearTimeout(late); done(video.videoWidth ? fit(video.videoWidth, video.videoHeight) : null); };
+          video.onloadedmetadata = () => { clearTimeout(late); done(video.videoWidth ? { width: video.videoWidth, height: video.videoHeight } : null); };
           video.onerror = () => { clearTimeout(late); done(null); };
           video.src = address;
         } else {
           const image = new Image();
-          image.onload = () => { clearTimeout(late); done(image.naturalWidth ? fit(image.naturalWidth, image.naturalHeight) : null); };
+          image.onload = () => { clearTimeout(late); done(image.naturalWidth ? { width: image.naturalWidth, height: image.naturalHeight } : null); };
           image.onerror = () => { clearTimeout(late); done(null); };
           image.src = address;
         }
