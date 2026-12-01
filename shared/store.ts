@@ -70,10 +70,10 @@ export type NewOpenPoint = Omit<OpenPoint, 'id' | 'changeId' | 'used' | 'part' |
  * part, file, lines, note, open-point: as the names say. more-files: the line "5 more files" of a part (no part: of the files in no part).
  * no-part: the box of the files in no part. diagram: a diagram as a whole (no `diagram`: the diagram of the change).
  * node: a node, a participant or a state of a diagram. edge: an arrow, a message or a transition. test: a test in the window of tests.
- * message: a message of a pull request.
+ * message: a message of a pull request. diffs: every diff of the change, as the view "Diffs" shows them.
  */
 export interface RemarkTarget {
-  kind: 'part' | 'file' | 'lines' | 'note' | 'open-point' | 'more-files' | 'no-part' | 'diagram' | 'node' | 'edge' | 'test' | 'message';
+  kind: 'part' | 'file' | 'lines' | 'note' | 'open-point' | 'more-files' | 'no-part' | 'diagram' | 'node' | 'edge' | 'test' | 'message' | 'diffs';
   part?: string;
   file?: string;
   lines?: [number, number];
@@ -125,6 +125,7 @@ export interface Remark {
   to?: RemarkTo; // whom the owner sent it to
   closedBy?: string; // the agent app that resolved it; missing when the owner resolved it
   changed?: string[]; // the files that the run that Apostil started for it changed, by Git before and after the run; missing when it changed none
+  by?: string; // the agent app that wrote it, as a reviewer, with `apostil comment`; missing when the owner wrote it
 }
 
 /** Whom a remark was sent to: the session of an app that made the change ("current"), a new session of an app, or another session that Apostil knows in the repo. */
@@ -202,6 +203,7 @@ const ADDED_COLUMNS: [table: string, column: string, type: string][] = [
   ['remark', 'closed_by', 'text'],
   ['remark', 'repo_id', 'text'],
   ['remark', 'changed_json', 'text'], // the files that the run for the remark changed, from Git before and after the run
+  ['remark', 'written_by', 'text'], // the agent app that wrote the remark with `apostil comment`; none: the owner wrote it
   ['change', 'checked_json', 'text'],
   ['open_point', 'target_json', 'text'],
   ['change', 'note_code_json', 'text'],
@@ -226,7 +228,7 @@ const toRemark = (row: Row): Remark => ({
   createdAt: row.created_at, sentAt: row.sent_at ?? undefined, state: row.state,
   answer: row.answer ?? undefined, answeredAt: row.answered_at ?? undefined, run: row.run_json ? JSON.parse(row.run_json) : undefined,
   thread: row.thread ?? undefined, to: row.to_json ? JSON.parse(row.to_json) : undefined, closedBy: row.closed_by ?? undefined,
-  changed: row.changed_json ? JSON.parse(row.changed_json) : undefined,
+  changed: row.changed_json ? JSON.parse(row.changed_json) : undefined, by: row.written_by ?? undefined,
 });
 
 /** True while a process with this id runs. */
@@ -449,10 +451,10 @@ export class Store {
 
   // ----- remarks of the owner -----
 
-  /** Adds a remark. With a thread, it is a reply in the thread that this remark started. */
-  addRemark(changeId: number, target: RemarkTarget, text: string, thread?: number): number {
-    const result = this.db.prepare('insert into remark (change_id, target_json, text, created_at, thread) values (?, ?, ?, ?, ?)')
-      .run(changeId, JSON.stringify(target), text, now(), thread ?? null);
+  /** Adds a remark. With a thread, it is a reply in the thread that this remark started; with `by`, an agent app wrote it. */
+  addRemark(changeId: number, target: RemarkTarget, text: string, thread?: number, by?: string): number {
+    const result = this.db.prepare('insert into remark (change_id, target_json, text, created_at, thread, written_by) values (?, ?, ?, ?, ?, ?)')
+      .run(changeId, JSON.stringify(target), text, now(), thread ?? null, by ?? null);
     return Number(result.lastInsertRowid);
   }
 

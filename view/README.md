@@ -11,7 +11,7 @@ code --extensionDevelopmentPath="$PWD" /path/to/a/repo
 
 Install with `npm ci`, which takes exactly the versions of `package-lock.json`. The file `.npmrc` turns install scripts off (`ignore-scripts=true`), so no package runs code when it is installed. `npm run package` makes the `.vsix` with `vsce`, a dev dependency with an exact version, so its packages are in the lockfile too and `npm audit` and Dependabot see them.
 
-Open "Apostil" in the activity bar and click a change. Cmd+Shift+. on the page or in a file tab turns the pointer into a comment icon, and the next click opens a comment card there; on lines selected in an editor it asks in VS Code's input box. Set `APOSTIL_HOME` to read another store than `~/.apostil`. The code says "remark"; the page says "comment".
+Open "Apostil" in the activity bar and click a change. Cmd+Shift+. on the page or in a file tab turns the pointer into a comment icon, and the next click opens a comment card there; on lines selected in an editor it asks in VS Code's input box. With the comment icon, a click on "Diffs" in the switch, or Enter on the view "Diffs", comments on every diff of the change (the target `diffs`). A reviewing agent starts a comment with `apostil comment`. Set `APOSTIL_HOME` to read another store than `~/.apostil`. The code says "remark"; the page says "comment".
 
 ## The list
 

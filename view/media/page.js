@@ -303,6 +303,7 @@ function drawSwitch() {
   link('diagram').hidden = !!page.pullOnly || !!page.branchOnly;
   link('diffs').hidden = !!notFound;
   link('diffs').textContent = page.pullOnly?.otherRepo ? 'Files' : 'Diffs';
+  Places.mark(link('diffs'), { kind: 'diffs' }); // the comment pointer on it picks every diff of the change
   link('diagram').textContent = onlyPart() && !onlyPart().diagrams.length ? 'Code' : 'Diagram'; // one part with no diagram opens on its code
   // The look: the views in the order of a rule, without those that it leaves out.
   const views = lookViews();

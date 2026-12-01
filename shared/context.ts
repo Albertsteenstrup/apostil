@@ -17,16 +17,17 @@ export function changeOfFolder(store: Store, folder: string): StoredChange | und
   return store.findChange(repoId(folder), currentBranch(folder));
 }
 
-/** One earlier message in a thread: a comment of the owner or an answer of the agent. */
+/** One earlier message in a thread: a comment of the owner or of a reviewing agent (`by`), or an answer of the agent. */
 export interface ThreadLine {
   from: 'owner' | 'agent';
+  by?: string;
   text: string;
 }
 
 /** What was said in the thread of a remark before it. */
 export function earlierInThread(store: Store, remark: Remark): ThreadLine[] {
   return store.threadOf(remark.id).filter((other) => other.id < remark.id)
-    .flatMap((other): ThreadLine[] => [{ from: 'owner', text: other.text }, ...(other.answer ? [{ from: 'agent' as const, text: other.answer }] : [])]);
+    .flatMap((other): ThreadLine[] => [other.by ? { from: 'agent', by: other.by, text: other.text } : { from: 'owner', text: other.text }, ...(other.answer ? [{ from: 'agent' as const, text: other.answer }] : [])]);
 }
 
 /** The changed files of a change with their counts, or none when its folder is gone. */
@@ -186,6 +187,8 @@ export function aboutTarget(change: StoredChange, target: RemarkTarget, files: C
     }
     case 'test':
       return [`Test ${target.name ?? '?'}`, `In ${target.file}${target.lines ? `, ${linesText(target.lines)}` : ''}`];
+    case 'diffs':
+      return [`All the diffs of the change against its base ${change.base}: ${files.length} changed files`, ...files.map((file) => counted(file.path))];
     case 'message': {
       const said = target.message;
       if (!said) return [target.label ?? 'A message of the pull request'];
@@ -224,7 +227,7 @@ export interface ReviewContext {
   open: AppState; // what the owner has open and selected
   // remarks that no agent has read yet, and that are not done or closed; a reply has the earlier lines of its thread;
   // `about` says what the owner pointed at; a remark on the map of the repo has "On the map of the repo" first
-  remarks: (Pick<Remark, 'id' | 'state' | 'target' | 'text'> & { earlier?: ThreadLine[]; about: string[] })[];
+  remarks: (Pick<Remark, 'id' | 'state' | 'target' | 'text' | 'by'> & { earlier?: ThreadLine[]; about: string[] })[]; // `by`: the reviewing agent that wrote it
   openPoints: Pick<OpenPoint, 'kind' | 'text' | 'file' | 'lines' | 'diagram' | 'node' | 'edge' | 'name'>[]; // an open point at a node or an arrow names its diagram and thing
 }
 
@@ -237,7 +240,7 @@ export function reviewContext(store: Store, folder: string, markSent = false): R
   const waiting = (remark: Remark): boolean => remark.state !== 'done' && remark.state !== 'closed';
   const entry = (remark: Remark, about: string[]) => {
     const earlier = earlierInThread(store, remark);
-    return { id: remark.id, state: remark.state, target: remark.target, text: remark.text, ...(earlier.length ? { earlier } : {}), about };
+    return { id: remark.id, state: remark.state, target: remark.target, text: remark.text, ...(remark.by ? { by: remark.by } : {}), ...(earlier.length ? { earlier } : {}), about };
   };
   const remarks = [
     ...(change ? store.remarks(change.id, true).filter(waiting).map((remark) => entry(remark, aboutInChange(store, change, remark.target, files))) : []),

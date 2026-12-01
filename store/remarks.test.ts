@@ -8,7 +8,7 @@ import { test } from 'node:test';
 import { reviewContext } from '../shared/context';
 import { Store } from '../shared/store';
 import { makeTestRepo, runApostil, tempFolder, testChangeFile } from '../shared/test-repo';
-import { runHasNoPerson, sentRemarks, waitForRemarks } from './inbox';
+import { inboxText, runHasNoPerson, sentRemarks, waitForRemarks } from './inbox';
 import { openCommand } from './open-in-app';
 import { saveDraft } from './save';
 
@@ -133,6 +133,33 @@ test('answer, remarks and resolve work through the command line, an unknown id g
   assert.deepEqual([waited.status, waited.stdout], [0, '']);
   const quiet = hook({ APOSTIL_NO_WAIT: '1' }, '--wait', '--timeout', '30');
   assert.deepEqual([quiet.status, quiet.stdout, quiet.stderr], [0, '', '']);
+  repo.remove();
+});
+
+test('a reviewing agent comments with apostil comment on every diff, a changed file or its lines; the comment keeps the agent, the context and the inbox name it, and a place outside the change gives exit code 1', () => {
+  const repo = makeTestRepo();
+  const home = tempFolder('apostil-home-');
+  const apostil = (...args: string[]) => runApostil([...args, '--folder', repo.folder], { env: { APOSTIL_HOME: home } });
+  const draft = join(tempFolder('apostil-draft-'), 'draft.json');
+  writeFileSync(draft, JSON.stringify(testChangeFile()));
+  apostil('save', draft);
+  const commented = (...args: string[]) => JSON.parse(apostil('comment', ...args).stdout);
+  const all = commented('diffs', 'Each', 'diff', 'reads', 'well.', '--agent', 'codex');
+  assert.deepEqual([all.target.kind, all.target.label, all.by, all.state, all.text], ['diffs', 'All diffs, 3 files (+8 −1)', 'codex', 'open', 'Each diff reads well.']);
+  assert.deepEqual(commented('src/new_tool.py', 'Name the tool.', '--agent', 'antigravity').target, { kind: 'file', file: 'src/new_tool.py', view: 'diffs', label: 'File src/new_tool.py' });
+  assert.deepEqual(commented('src/app.py:5-6', 'Why 0?', '--agent', 'codex').target, { kind: 'lines', file: 'src/app.py', lines: [5, 6], label: 'src/app.py, lines 5–6' });
+  const removed = commented('src/app.py:2', 'Was 1.', '--removed', '--agent', 'codex');
+  assert.deepEqual([removed.target, removed.text], [{ kind: 'lines', file: 'src/app.py', lines: [2, 2], removed: true, label: 'src/app.py, removed line 2' }, 'Was 1.']);
+  assert.equal(apostil('comment', 'README.md:1', 'Not changed.').status, 1);
+  assert.equal(apostil('comment', 'src/app.py:6-5', 'Backwards.').status, 1);
+  assert.equal(apostil('comment', 'diffs').status, 1); // no text
+  const store = new Store(home);
+  const [inContext] = reviewContext(store, repo.folder).remarks;
+  assert.deepEqual([inContext.by, inContext.about[0]], ['codex', `All the diffs of the change against its base ${repo.base}: 3 changed files`]);
+  const reply = store.addRemark(all.changeId, all.target, 'Then merge it.', all.id);
+  assert.match(inboxText([store.getRemark(reply)!], store), /earlier in this thread:\n {2}codex: Each diff reads well\./);
+  assert.match(inboxText([store.getRemark(all.id)!], store), new RegExp(`- remark ${all.id} \\(All diffs, 3 files \\(\\+8 −1\\)\\), written by the reviewing agent codex: Each diff reads well\\.`));
+  store.close();
   repo.remove();
 });
 

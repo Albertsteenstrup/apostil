@@ -112,10 +112,11 @@ const Remarks = (() => {
     if (picking && !picking.lines) aim(thingAt(event.target)?.els);
   });
 
-  /** The whole of what the page shows now: the file of a file tab, else the diagram in view, else the diagram of the change. */
+  /** The whole of what the page shows now: the file of a file tab, else every diff on "Diffs", else the diagram in view, else the diagram of the change. */
   function wholeView() {
     const file = App.tab ?? (App.state?.view === 'code' ? App.state.file : undefined);
     if (file) return Places.target({ kind: 'file', file });
+    if (App.state?.view === 'diffs') return Places.target({ kind: 'diffs' });
     const diagram = document.querySelector('#view svg[data-remark]');
     return diagram ? JSON.parse(diagram.dataset.remark) : Places.target({ kind: 'diagram' });
   }
@@ -783,14 +784,20 @@ const Remarks = (() => {
       + (more > 0 ? `<a class="cfm" data-more-files>${esc(W.nMore(more))}</a><div class="cfrest" hidden>${files.slice(SHOWN_FILES).map(row).join('')}</div>` : '') + '</div>';
   }
 
-  /** The messages of a remark as a small chat: his own words at the right in a tinted bubble, the answer of the agent at the left with its icon and name. The exact time is in a tooltip. */
+  /** A message of an agent at the left, with the icon and the name of its app; the exact time is in a tooltip. */
+  const agentMessage = (app, at, inner) => `<div class="msg agent" title="${esc(clock(at))}"><span class="av">${app ? agentIcon({ app }) : ''}</span>`
+    + `<div><div class="who"><b>${esc(app ? appName({ app }) : 'Agent')}</b></div>${inner}</div></div>`;
+
+  /**
+   * The messages of a remark as a small chat: his own words at the right in a tinted bubble, the answer of the agent at the left with its icon and name.
+   * A remark that a reviewing agent wrote (`by`, with `apostil comment`) stands at the left as that agent's message.
+   */
   function messagesHtml(remark) {
     const app = remark.to?.app ?? App.page.agent?.app;
-    const own = `<div class="msg mine" title="${esc(clock(remark.createdAt))}"><div class="tx">${textHtml(remark.text)}</div></div>`;
+    const own = remark.by ? agentMessage(remark.by, remark.createdAt, `<div class="tx">${textHtml(remark.text)}</div>`)
+      : `<div class="msg mine" title="${esc(clock(remark.createdAt))}"><div class="tx">${textHtml(remark.text)}</div></div>`;
     if (!remark.answer) return own;
-    const who = app ? `${agentIcon({ app })}<b>${esc(appName({ app }))}</b>` : '<b>Agent</b>';
-    return `${own}<div class="msg agent" title="${esc(clock(remark.answeredAt))}"><span class="av">${app ? agentIcon({ app }) : ''}</span><div><div class="who">${who.replace(/^<img[^>]*>/, '')}</div>`
-      + `<div class="tx">${answerHtml(remark)}</div>${changedHtml(remark)}</div></div>`;
+    return own + agentMessage(app, remark.answeredAt, `<div class="tx">${answerHtml(remark)}</div>${changedHtml(remark)}`);
   }
 
   /** True when a remark has a session to open: the one that its run reported, the known session that it went to, else the session of the change. */

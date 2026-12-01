@@ -10,12 +10,12 @@ import { changeRows } from '../shared/change-rows';
 import { linksMark } from '../shared/diagram-code';
 import { diagramAsText } from '../shared/map-read';
 import { diagramGraph } from '../shared/diagram-graph';
-import { changeOfFolder, diagramTitles, reviewContext, showDiagram } from '../shared/context';
+import { changeOfFolder, diagramTitles, filesOfChange, reviewContext, showDiagram } from '../shared/context';
 import { findTests } from '../shared/find-tests';
 import { repoFiles, repoId, tryGit, untrackedInRepo } from '../shared/git';
 import { readScope } from '../shared/map-scope';
 import { whyLine } from '../shared/note-groups';
-import { Store, storeFolder, type NewOpenPoint } from '../shared/store';
+import { Store, storeFolder, type NewOpenPoint, type RemarkTarget, type StoredChange } from '../shared/store';
 import { cleanup } from './cleanup';
 import { connectClaudeCode } from './connect-claude-code';
 import { doctor } from './doctor';
@@ -50,6 +50,7 @@ const USAGE: Record<string, string> = {
   checked: 'apostil checked <diagram id> [<diagram id> ...] [links] [--part <id>]',
   context: 'apostil context [--mark-sent]',
   answer: 'apostil answer <remark id> <text>',
+  comment: 'apostil comment diffs|<file>|<file>:<first>[-<last>] <text> [--removed] [--agent <app>] (a comment of a reviewing agent on the change of this branch: on every diff, a changed file, or its lines; --removed: removed lines, counted in the file as it was)',
   resolve: 'apostil resolve <remark id> [--agent <app>]',
   remarks: 'apostil remarks',
   diagrams: 'apostil diagrams [--path <prefix>] (the diagrams of the map, the drawings of its processes, and the diagrams of stored changes)',
@@ -94,6 +95,21 @@ function thingProblem(file: ChangeFile, point: NewOpenPoint): string | undefined
 const NO_CHANGE = 'This branch has no saved change. Save a change file first.';
 
 const flagText = (flag: string | true | undefined): string | undefined => (typeof flag === 'string' ? flag : undefined);
+
+/** The thing of `apostil comment`: "diffs" (every diff of the change), a changed file, or lines of one ("<file>:<first>-<last>"); else what is wrong. */
+function commentTarget(change: StoredChange, place: string, removed: boolean, files = filesOfChange(change)): RemarkTarget | string {
+  if (place === 'diffs') {
+    const sum = (field: 'added' | 'removed') => files.reduce((total, file) => total + file[field], 0).toLocaleString('en-US');
+    return { kind: 'diffs', label: `All diffs, ${files.length} ${files.length === 1 ? 'file' : 'files'} (+${sum('added')} −${sum('removed')})` };
+  }
+  const [, file, first, last] = /^(.+?)(?::(\d+)(?:-(\d+))?)?$/.exec(place) ?? [];
+  if (!file || !files.some((one) => one.path === file)) return `"${file ?? place}" is no changed file of this change. Name "diffs", a changed file, or "<file>:<first>-<last>".`;
+  if (!first) return { kind: 'file', file, view: 'diffs', label: `File ${file}` };
+  const lines: [number, number] = [Number(first), Number(last ?? first)];
+  if (lines[0] < 1 || lines[1] < lines[0]) return `The lines ${place.slice(file.length + 1)} do not count up from 1.`;
+  const words = lines[0] === lines[1] ? `line ${lines[0]}` : `lines ${lines[0]}–${lines[1]}`;
+  return { kind: 'lines', file, lines, ...(removed ? { removed } : {}), label: `${file}, ${removed ? 'removed ' : ''}${words}` };
+}
 
 interface Done {
   output: unknown;
@@ -172,6 +188,16 @@ function run(store: Store, command: string, [argument = '', ...more]: string[], 
       if (!text) return failed('Usage: apostil answer <remark id> <text>');
       const remark = store.answerRemark(id, text);
       return remark ? done(remark) : failed(`No remark with the id ${argument}.`);
+    }
+    case 'comment': {
+      const change = changeOfFolder(store, folder);
+      if (!change) return failed(NO_CHANGE);
+      const text = more.join(' ');
+      if (!argument || !text) return failed(`Usage: ${USAGE.comment}`);
+      const target = commentTarget(change, argument, flags.removed === true);
+      if (typeof target === 'string') return failed(target);
+      const by = flagText(flags.agent) ?? agentFromEnv(process.env)?.app ?? 'agent';
+      return done(store.getRemark(store.addRemark(change.id, target, text, undefined, by)));
     }
     case 'resolve': {
       const thread = store.threadOf(Number(argument));
@@ -344,7 +370,7 @@ export async function main(args: string[]): Promise<void> {
     else if (words[index] === '--check') flags.check = true;
     else if (words[index] === '--fit' || words[index] === '--other-site' || words[index] === '--text') flags[words[index].slice(2)] = true;
     else if (words[index] === '--all-repos') flags['all-repos'] = true;
-    else if (words[index] === '--remove' || words[index] === '--no-open') flags[words[index].slice(2)] = true;
+    else if (words[index] === '--remove' || words[index] === '--removed' || words[index] === '--no-open') flags[words[index].slice(2)] = true;
     else rest.push(words[index]);
   }
 

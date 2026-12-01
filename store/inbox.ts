@@ -28,7 +28,7 @@ const placeOf = ({ target }: Remark): string =>
 /** The earlier comments and answers of a remark's thread, as indented lines. */
 const earlierLines = (store: Store, remark: Remark): string[] => {
   const earlier = earlierInThread(store, remark);
-  return earlier.length ? ['  earlier in this thread:', ...earlier.map((line) => `  ${line.from}: ${line.text}`)] : [];
+  return earlier.length ? ['  earlier in this thread:', ...earlier.map((line) => `  ${line.by ?? line.from}: ${line.text}`)] : [];
 };
 
 /** What the owner pointed at, as indented lines: the same `about` as in the review context. A remark on the map has the lines of the stored map. */
@@ -48,7 +48,7 @@ export function inboxText(remarks: Remark[], store?: Store, readOnly = false): s
       + 'In the answer, name code as path:line or path:from-to, and a diagram, a node or a step by its title in double quotes: Apostil turns them into links. '
       + 'Follow the skill apostil-review-remarks if you have it; do not search for it.'
       + (readOnly ? ' In this run you may not change any file: say what the change would be.' : ''),
-    ...remarks.flatMap((remark) => [`- remark ${remark.id} (${placeOf(remark)}): ${remark.text}`, ...(store ? [...earlierLines(store, remark), ...aboutLines(store, remark)] : [])]),
+    ...remarks.flatMap((remark) => [`- remark ${remark.id} (${placeOf(remark)})${remark.by ? `, written by the reviewing agent ${remark.by}` : ''}: ${remark.text}`, ...(store ? [...earlierLines(store, remark), ...aboutLines(store, remark)] : [])]),
   ].join('\n');
 }
 

@@ -782,6 +782,40 @@ try {
     `${JSON.stringify(lights.map(({ text, ok, flashed: lit, view: shown, card: said, list: listed }) => (ok ? text : { text, lit, shown, said, listed })))}; ${JSON.stringify(gone)}; ${titleKept}`);
   await shot('42-card-from-the-list');
 
+  // All diffs: the comment pointer on "Diffs" in the switch picks every diff of the change, from any view; on "Diffs" the key and Enter pick them too.
+  await page.evaluate(() => { App.page.remarks = []; App.render(); });
+  await toTheChange();
+  await keyOn('.switch a[data-view="diffs"]');
+  const allDiffs = { where: await cardWhere(), view: await page.evaluate(() => App.state.view ?? '') };
+  await page.keyboard.type('Review every diff of this change.');
+  await page.keyboard.press('Enter');
+  await page.waitForFunction(() => document.querySelector('.cbox.card .cth .msg.mine'), null, { timeout: 3000 }).catch(() => {});
+  allDiffs.sent = (await sentRemarks()).pop()?.target?.kind;
+  await closeCard();
+  allDiffs.mark = await page.$$eval('.switch a[data-view="diffs"] .cb', (all) => all.length);
+  await toDiffs();
+  await page.mouse.move(700, 420);
+  await page.keyboard.press('Meta+Shift+Period');
+  await page.keyboard.press('Enter');
+  await page.waitForSelector(`${boxField}:focus`, { timeout: 3000 }).catch(() => {});
+  allDiffs.byKey = await cardWhere();
+  await closeCard();
+  // A comment that a reviewing agent wrote with `apostil comment` stands at the left as the message of that agent, with its icon and name.
+  await page.evaluate(() => {
+    App.page.remarks = [{ id: 901, target: Places.target({ kind: 'diffs' }), text: 'The night job has no note on its new lines.', createdAt: new Date().toISOString(), state: 'open', by: 'codex' }];
+    App.render();
+  });
+  await settle();
+  await openMark('.switch a[data-view="diffs"]');
+  allDiffs.byAgent = (await cardNow())?.messages;
+  await closeCard();
+  const fileCount = await page.evaluate(() => App.page.files.length);
+  check('the comment pointer on "Diffs" in the switch comments on every diff of the change, from another view and without going there, and the mark of the thread stands on "Diffs"; on "Diffs" the key and Enter comment on every diff too; a comment of a reviewing agent stands at the left with its name and icon',
+    allDiffs.where.startsWith(`All diffs, ${fileCount} files (+`) && allDiffs.view !== 'diffs' && allDiffs.sent === 'diffs' && allDiffs.mark === 1 && allDiffs.byKey === allDiffs.where
+      && /^agent:left:Codex:agents\/codex\.svg:tip$/.test(allDiffs.byAgent?.[0] ?? ''),
+    JSON.stringify({ fileCount, ...allDiffs }));
+  await shot('43-a-comment-on-all-diffs');
+
 } catch (error) {
   check('the checks ran to the end', false, error.message.split('\n').slice(0, 14).join(' / '));
 }

@@ -48,6 +48,11 @@ const Places = (() => {
       }
       case 'test': return `Test ${target.name}, ${baseName(target.file)}`;
       case 'message': return `Message of ${target.message?.author ?? '?'}`;
+      case 'diffs': {
+        const files = page().files;
+        const sum = (field) => files.reduce((total, file) => total + (file[field] ?? 0), 0);
+        return `All diffs, ${plural(files.length, 'file')} (+${number(sum('added'))} −${number(sum('removed'))})`;
+      }
       default: return `${target.file}, ${linesText(target.lines)}`;
     }
   }
@@ -72,6 +77,7 @@ const Places = (() => {
     if (kind === 'note') return `note:${file}:${target.removed ? 'removed:' : ''}${target.lines[0]}`;
     if (kind === 'test') return `test:${file}:${target.name}`;
     if (kind === 'message') return `message:${target.message?.id ?? ''}`;
+    if (kind === 'diffs') return 'diffs';
     return '';
   }
 
@@ -115,7 +121,7 @@ const Places = (() => {
     if (target.kind === 'message') return 'conversation';
     if (page().map) return { diagram: target.diagram };
     if (['lines', 'note', 'open-point', 'test'].includes(target.kind)) return 'code';
-    if (target.view === 'diffs') return 'diffs';
+    if (target.view === 'diffs' || target.kind === 'diffs') return 'diffs';
     const diagram = diagramOf(target.diagram);
     if (diagram?.part) return { level: 'part', part: diagram.part, diagram: diagram.id };
     return { level: 'change' };
