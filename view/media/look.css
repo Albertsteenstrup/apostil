@@ -422,7 +422,7 @@ p.fact{margin:0;padding:8px 12px;color:var(--muted)} /* what a file is, in one l
 :is(.cbox,.rpick) .pmenu{overflow:auto;padding:5px;border:1px solid var(--line);border-radius:11px;background:var(--card);box-shadow:var(--shadow);font-size:var(--small);text-align:left;white-space:normal}
 .cbox .pmenu.up{top:auto;bottom:calc(100% + 8px)}
 :is(.cbox,.rpick) .ph{display:flex;align-items:center;gap:7px;padding:7px 8px 3px;color:var(--muted);font-weight:600}
-.cbox .ph .icon,.cbox .pi .ico{width:13px;height:13px;margin:0}
+.cbox .ph .icon,:is(.cbox,.rpick) .pi :is(.icon,.ico){width:13px;height:13px;margin:0;flex:none}
 :is(.cbox,.rpick) .pi{display:flex;align-items:center;gap:8px;padding:5px 8px 5px 28px;border-radius:7px;color:var(--ink)}
 .cbox .pi.flat{padding-left:8px}
 :is(.cbox,.rpick) .pi span{flex:1;min-width:0}
