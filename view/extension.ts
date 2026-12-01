@@ -73,7 +73,7 @@ export function activate(context: vscode.ExtensionContext) {
     if (step.tab === 'home') home.openHome({ diagram: step.diagram, lit: step.lit ?? [] });
     else if (step.tab === 'graphs') home.openGraphs(step.path);
     else if (step.tab === 'pull') page.openPull(step.link, Number(step.link.split('/').pop()));
-    else if (step.tab === 'branch') page.openBranch();
+    else if (step.tab === 'branch') page.openBranch(step.branch);
     else if (step.tab === 'page') home.openPage(step.page);
     else page.openAt(step.change, step.go);
   };

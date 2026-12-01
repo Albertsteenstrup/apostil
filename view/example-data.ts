@@ -29,6 +29,7 @@ import { pullRequestFrom, type Person } from '../shared/read-pull-request';
 import { iconScript } from './state-icons';
 import { exampleEarlierChange, examplePullRequest, exampleMergedPullRequest, exampleReadyPullRequest } from './example-pull-request';
 import { saveMapDraft } from '../store/save';
+import type { BranchRow } from './branch-list';
 import { agentOf, allQuestions, answer, diffRanges, examplePage, lookOfPage, marksBeside, notesBeside, type SendTo } from '../shared/page-data';
 
 const [folderArg, fileArg, pointsArg, mapArg] = process.argv.slice(2);
@@ -245,6 +246,12 @@ const conversation = examplePullRequest();
 const lines = { atHead: true, dirty: [], files: diffRanges(tryGit(folder, 'diff', '-U3', '--no-color', '--no-ext-diff', base) ?? '') };
 answers['pull:https://example.com/made-up/pull/12'] = { pull: pullRequestFrom(conversation.raw), lastLooked: conversation.lastLooked, lines };
 answers['pull:https://example.com/made-up/pull/11'] = { pull: pullRequestFrom(exampleMergedPullRequest()) };
+// The made-up branches of the menu of the branch name (view/branch-list.ts): the open one first, then the others by their last commit.
+answers.branches = [
+  { name: page.branch, added: sum('added'), removed: sum('removed'), files: page.files.length, age: 'now', current: true, described: true },
+  { name: 'made-up/follow-up', added: 40, removed: 6, files: 2, age: '3 hours ago', current: false, described: true },
+  { name: 'made-up/night-jobs', added: 18, removed: 4, files: 2, age: '1 day ago', current: false, described: false },
+] satisfies BranchRow[];
 const pagePulls = pulls[page.branch].slice(0, 2); // the page knows the two that have a made-up conversation
 const readyPull = pullRequestFrom(exampleReadyPullRequest()); // #12 as a read gives it once it can merge: the browser check puts it in place of #12
 

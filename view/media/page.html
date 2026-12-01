@@ -11,7 +11,7 @@
 </head>
 <body>
 <div class="paper">
-  <div class="bar"><span class="crumb" id="crumb"></span><span class="sp"></span><span class="switch"><a data-view="diagram">Diagram</a><a data-view="diffs">Diffs</a><a data-view="conversation" hidden>Conversation</a><a data-view="map" hidden>Map</a></span></div>
+  <div class="bar"><span class="crumb" id="crumb"></span><a class="brpick" id="branchPick" data-branches role="button" tabindex="0" aria-haspopup="menu" hidden></a><span class="sp"></span><span class="switch"><a data-view="diagram">Diagram</a><a data-view="diffs">Diffs</a><a data-view="conversation" hidden>Conversation</a><a data-view="map" hidden>Map</a></span></div>
   <div id="status"></div>
   <p class="summary" id="summary"></p>
   <div class="tabs" id="tabs"></div>
@@ -20,6 +20,7 @@
 </div>
 <script nonce="apostil" src="mermaid.min.js"></script>
 <script nonce="apostil" src="tools.js"></script>
+<script nonce="apostil" src="branch-menu.js"></script>
 <script nonce="apostil" src="states.js"></script>
 <script nonce="apostil" src="hover-window.js"></script>
 <script nonce="apostil" src="places.js"></script>

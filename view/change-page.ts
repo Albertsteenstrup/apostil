@@ -9,7 +9,8 @@ import { openSessionCommand, sessionLink, resumeCommand, type AgentSession } fro
 import { pickFrom, type RunPick } from '../shared/models';
 import { BRANCH_WORDS, describeWords, type AskView } from '../shared/ask';
 import { keptInChange, withKept } from '../shared/comment-lines';
-import { fetchPullCommits, rawFileText, repoIdOrNone } from '../shared/git';
+import { currentBranch, fetchPullCommits, rawFileText, repoId, repoIdOrNone } from '../shared/git';
+import { branchRows } from './branch-list';
 import type { Target } from '../shared/look';
 import { ghPictures, inlinePictures } from '../shared/pull-pictures';
 import { githubRepoOf, pullRequestFrom, readPullRequest, runGh, type PullRequestView } from '../shared/read-pull-request';
@@ -120,6 +121,7 @@ type Message =
   | { type: 'ready' }
   | { type: 'ask'; id: number; question: string }
   | { type: 'openFile'; path: string; lines?: [number, number] }
+  | { type: 'openBranch'; branch: string }
   | { type: 'openFileTab'; path: string; lines?: [number, number]; at?: ChangeAt; replace?: boolean }
   | { type: 'showChange'; go: ChangeGo; place?: RemarkTarget }
   | { type: 'revealFolder'; path: string }
@@ -200,7 +202,8 @@ export class ChangePage implements vscode.CustomReadonlyEditorProvider {
   private views = new Set<View>();
   private changeId?: number;
   private pullOnly?: string; // the link of a pull request with no stored change that the page shows
-  private branchOnly = false; // the page shows the open branch with no change file
+  private branchOnly = false; // the page shows a branch with no change file
+  private branchShown?: string; // that branch when it is not the open one
   private sentPulls = ''; // the pull requests of the branch that the page got last
   private fetched = new Set<string>(); // the pull requests whose commits Apostil tried to get, while VS Code runs
   private pullRead?: { link: string; read: PullAnswer }; // the pull request that the page read last: the file tabs comment on its code
@@ -231,7 +234,7 @@ export class ChangePage implements vscode.CustomReadonlyEditorProvider {
    * Both have the comments of the repo on files, which go to sessions in the open folder.
    */
   private noChangePage(): PageData {
-    return (this.branchOnly ? branchPage : filePage)(this.openFolder(), this.connected(), this.store, runModels());
+    return this.branchOnly ? branchPage(this.openFolder(), this.connected(), this.store, runModels(), this.branchShown) : filePage(this.openFolder(), this.connected(), this.store, runModels());
   }
 
   /** The page shows no change (the open branch, or a file tab of a branch with no change): its comments are comments of the repo. */
@@ -312,14 +315,15 @@ export class ChangePage implements vscode.CustomReadonlyEditorProvider {
     for (const view of this.views) this.post(view, this.dataFor(view));
   }
 
-  /** Opens the open branch with no change file: its diffs, and the link that has an agent describe it. */
-  openBranch(): void {
+  /** Opens a branch with no change file, the open one or `branch`: its diffs, and for the open one the link that has an agent describe it. */
+  openBranch(branch?: string): void {
     if (this.panel) this.countTime();
     for (const view of [...this.views]) if (view.file) view.panel.dispose();
     this.showPanel();
     this.changeId = undefined;
     this.pullOnly = undefined;
     this.branchOnly = true;
+    this.branchShown = branch;
     this.sentPulls = '';
     this.page = this.noChangePage();
     this.page.look = lookOfPage(this.store, this.page);
@@ -727,6 +731,7 @@ export class ChangePage implements vscode.CustomReadonlyEditorProvider {
       case 'ask':
         if (message.question.startsWith('pull:')) this.post(view, { type: 'answer', id: message.id, value: await this.readPull(message.question.slice(5), view) });
         // The blocks of the window of a target of the look, read when it opens (look-blocks.ts).
+        else if (message.question === 'branches') this.post(view, { type: 'answer', id: message.id, value: branchRows(this.openFolder(), this.store) });
         else if (message.question.startsWith('blocks:')) this.post(view, { type: 'answer', id: message.id, value: blocksAnswer(this.store, page?.folder ?? this.openFolder(), message.question.slice('blocks:'.length), (file) => view.panel.webview.asWebviewUri(vscode.Uri.file(file)).toString()) });
         else this.post(view, { type: 'answer', id: message.id, value: this.page ? answer(this.page, message.question, (path, code) => notesBeside(this.store, this.page!, path, code), (path) => marksBeside(this.store, this.page!, path)) : undefined });
         break;
@@ -748,6 +753,15 @@ export class ChangePage implements vscode.CustomReadonlyEditorProvider {
       case 'write':
         await this.write(message.id, message.write, view);
         break;
+      case 'openBranch': {
+        // A branch of the menu of the branch name: its change when the store has one, else its diffs.
+        const folder = this.openFolder();
+        let id: number | undefined;
+        try { id = this.store.findChange(repoId(folder), message.branch)?.id; } catch { /* not a Git repo */ }
+        if (id !== undefined) this.open(id);
+        else this.openBranch(message.branch === currentBranch(folder) ? undefined : message.branch);
+        break;
+      }
       case 'openFile':
         if (page) await openDiff(page, message.path, message.lines);
         break;

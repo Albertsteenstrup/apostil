@@ -499,13 +499,18 @@ export function pullOnlyPage(folder: string, pull: PullRequestView, apps: string
   };
 }
 
-/** The page of the open branch with no change file: its changed files against its base, committed or not, with their diffs, all in no part. */
-export function branchPage(folder: string, apps: string[] = [], store?: Store, models: RunModels = {}): PageData {
-  const branch = tryGit(folder, 'branch', '--show-current') || 'detached';
+/**
+ * The page of a branch with no change file: its changed files against its base, all in no part. The open branch has its edits that are not
+ * committed too; another branch (`shown`) is read from its commits, with no checkout, as a pull request that is not checked out is.
+ */
+export function branchPage(folder: string, apps: string[] = [], store?: Store, models: RunModels = {}, shown?: string): PageData {
+  const open = tryGit(folder, 'branch', '--show-current') || 'detached';
+  const branch = shown ?? open;
   const base = baseOf(folder, branch);
-  const files = describeFiles(folder, base, changedFiles(folder, base));
+  const head = branch === open ? undefined : tryGit(folder, 'rev-parse', branch);
+  const files = describeFiles(folder, base, changedFiles(folder, base, head), head);
   return {
-    changeId: 0, repo: repoName(folder), folder, branch, base, title: '', reason: '', outOfDate: false,
+    changeId: 0, repo: repoName(folder), folder, branch, base, ...(head ? { head } : {}), title: '', reason: '', outOfDate: false,
     checks: { filesInNoPart: files.map((file) => file.path), filesInTwoParts: [], filesNotChanged: [], generated: [], badNotes: [] },
     files, parts: [], links: [], linksChecked: false, diagrams: [], changeDiagram: '', notes: [], functionTests: {}, openPoints: [],
     listening: false, apps, onHome: {}, branchOnly: true, ...repoComments(folder, apps, store, models),

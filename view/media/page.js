@@ -113,7 +113,7 @@ const App = {
     const { page, state } = this;
     const number = page.pullOnly?.number ?? this.pull()?.number;
     if (page.pullOnly) return { tab: 'pull', link: page.pullOnly.link, name: `Pull request #${number}` };
-    if (page.branchOnly && state.view !== 'conversation') return { tab: 'branch', name: page.branch };
+    if (page.branchOnly && state.view !== 'conversation') return { tab: 'branch', name: page.branch, ...(page.head ? { branch: page.branch } : {}) };
     const at = { tab: 'change', change: page.changeId };
     const lit = state.lit ?? undefined;
     if (state.view === 'diffs') return { ...at, go: { view: 'diffs' }, name: 'Diffs' };
@@ -222,9 +222,15 @@ const App = {
     if (!this.tab && !page.pullOnly && !page.branchOnly && state.view !== 'code' && views.length && !views.includes(state.view)) state.view = views[0];
     document.body.classList.toggle('file-tab', !!this.tab);
     // The path that he followed; a file shown on the page (a removed one) is a bold name after it. A diagram of the map has its title there.
+    // The branch name opens the menu of the branches: the last step of the line on a branch page, a name after the line on a change.
+    const picks = !this.tab && !page.pullOnly;
+    const onCrumb = picks && page.branchOnly && state.view !== 'conversation';
     if (!this.tab) {
-      Trail.show(document.getElementById('crumb'), this.ownStep(), { extra: state.view === 'code' ? baseName(state.file) : '', look: this.page?.look });
+      Trail.show(document.getElementById('crumb'), this.ownStep(), { attrs: onCrumb ? BranchMenu.attrs : '', extra: state.view === 'code' ? baseName(state.file) : '', look: this.page?.look });
     }
+    const pick = document.getElementById('branchPick');
+    pick.hidden = !picks || onCrumb;
+    pick.textContent = `⎇ ${page.branch}`;
     document.getElementById('summary').innerHTML = this.tab ? '' : page.pullOnly ? pullOnlyLineHtml() : page.branchOnly ? branchLineHtml() : summaryHtml();
     focus = null; // a new drawing starts with no focus on a node (diagram-stage.js)
     endFocusLine();
@@ -474,6 +480,7 @@ function pullOnlyLineHtml() {
 
 /** The open branch with no change file says so in one quiet line, with the link that has an agent describe it, as a pull request with no stored change. */
 function branchLineHtml() {
+  if (App.page.head) return 'This branch is read from its commits. Check it out to have an agent describe it.';
   return askHtml(App.ask?.words === BRANCH_WORDS ? App.ask : { words: BRANCH_WORDS }, 'This branch has no description of Apostil yet.');
 }
 

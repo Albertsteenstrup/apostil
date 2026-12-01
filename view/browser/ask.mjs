@@ -111,6 +111,51 @@ try {
     branch.view === 'diffs' && !branch.diagram && branch.order === branch.files && branch.shown > 0 && branch.counter.includes(`file 1 of ${branch.files}`)
       && branchLine.text === 'This branch has no description of Apostil yet. Describe it with a new Claude Code session' && branchLine.press?.label === 'Describe it with a new Claude Code session',
     JSON.stringify({ branch, branchLine }));
+
+  // The branch name at the end of the line opens the menu of the branches; the arrow keys move in it, and Enter opens a branch.
+  const crumbName = page.locator('#crumb b[data-branches]');
+  const named = await page.evaluate(() => ({ pick: !document.getElementById('branchPick').hidden, name: document.querySelector('#crumb b[data-branches]')?.textContent, branch: App.page.branch }));
+  await crumbName.click();
+  await page.waitForFunction(() => document.querySelectorAll('.brmenu .brow').length === 3, null, { timeout: 3000 }).catch(() => {});
+  const branchMenu = await page.evaluate(() => {
+    const box = document.querySelector('.brmenu')?.getBoundingClientRect();
+    const name = document.querySelector('#crumb b[data-branches]').getBoundingClientRect();
+    return {
+      rows: [...document.querySelectorAll('.brmenu .brow')].map((row) => row.textContent), focused: document.activeElement?.dataset.branch, on: document.querySelector('.brmenu .brow.on')?.dataset.branch,
+      under: !!box && Math.abs(box.top - name.bottom - 6) < 1 && box.right <= innerWidth, expanded: document.querySelector('#crumb b[data-branches]').getAttribute('aria-expanded'),
+    };
+  });
+  await takePicture(page, '77-the-menu-of-the-branches.png');
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  const picked = await page.evaluate(() => ({ sent: window.apostilSent.at(-1), open: !!document.querySelector('.brmenu') }));
+  const firstRow = /checked out.*described.*\+[\d,]+ −[\d,]+ · [\d,]+ files · now$/.test(branchMenu.rows[0] ?? '');
+  check('the branch name at the end of the line opens the menu of the branches under it, with the open branch checked and focused, and its counts; Down and Enter open the next branch and close the menu',
+    !named.pick && named.name === named.branch && branchMenu.rows.length === 3 && firstRow && branchMenu.focused === branchMenu.on && branchMenu.under && branchMenu.expanded === 'true'
+      && picked.sent?.type === 'openBranch' && picked.sent.branch === 'made-up/follow-up' && !picked.open,
+    JSON.stringify({ named, branchMenu, picked }));
+
+  // Escape closes the menu and gives the focus back to the branch name.
+  await crumbName.click();
+  await page.waitForSelector('.brmenu .brow', { timeout: 3000 }).catch(() => {});
+  await page.keyboard.press('Escape');
+  const closed = await page.evaluate(() => ({ open: !!document.querySelector('.brmenu'), focus: document.activeElement?.matches('#crumb b[data-branches]') }));
+  check('Escape closes the menu of the branches and gives the focus back to the branch name', !closed.open && closed.focus, JSON.stringify(closed));
+
+  // Another branch, read from its commits: the line says how to describe it. A change has the branch name after the line, with the same branchMenu.
+  const other = await page.evaluate(async () => {
+    App.page = { ...App.page, branch: 'made-up/night-jobs', head: 'abc1234' };
+    await App.render();
+    const otherLine = document.getElementById('summary').textContent;
+    App.page = APOSTIL_EXAMPLE.page;
+    App.state.view = 'diagram';
+    await App.render();
+    const pick = document.getElementById('branchPick');
+    return { otherLine, pick: !pick.hidden && pick.textContent, onCrumb: !!document.querySelector('#crumb [data-branches]') };
+  });
+  check('another branch, read from its commits, says to check it out to describe it, and a change has its branch name after the line, which opens the same menu',
+    other.otherLine === 'This branch is read from its commits. Check it out to have an agent describe it.' && other.pick === `⎇ ${await page.evaluate(() => APOSTIL_EXAMPLE.page.branch)}` && !other.onCrumb,
+    JSON.stringify(other));
   await page.close();
 } catch (error) {
   check('the check ran to its end', false, error.stack);

@@ -112,7 +112,7 @@ export function baseOf(folder: string, branch: string): string {
   const oldest = (tryGit(folder, 'reflog', 'show', '--format=%H %gs', branch) ?? '').split('\n').filter(Boolean).pop() ?? '';
   if (oldest.includes(' branch: Created from ')) return oldest.split(' ')[0];
   for (const main of mains.flatMap((name) => [`origin/${name}`, name])) {
-    const base = tryGit(folder, 'merge-base', main, 'HEAD');
+    const base = tryGit(folder, 'merge-base', main, branch === currentBranch(folder) ? 'HEAD' : branch);
     if (base) return base;
   }
   return headCommit(folder);
@@ -134,7 +134,7 @@ export function baseBranchOf(folder: string, branch: string, base: string): stri
 }
 
 /** The names that the main branch can have: the default branch of the remote (some repos call it "trunk" or "develop"), then main and master. */
-function mainBranches(folder: string): string[] {
+export function mainBranches(folder: string): string[] {
   const remote = tryGit(folder, 'symbolic-ref', '--short', 'refs/remotes/origin/HEAD')?.replace(/^origin\//, '');
   return [...new Set([remote, 'main', 'master'].filter((name): name is string => Boolean(name)))];
 }
