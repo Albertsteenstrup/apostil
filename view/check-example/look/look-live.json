@@ -1,7 +1,7 @@
 {
  "rules": [
   { "pick": { "kind": "node", "diagram": "lib-top", "nodes": ["writing"] },
-    "content": { "picture": "docs/guide/holds-panel.png", "live": "http://localhost:47819/parts/holds-panel" },
+    "content": { "picture": "docs/guide/holds-panel.png", "live": "http://localhost:47819/parts/holds-panel", "scale": 0.5 },
     "box": { "line": "#0f766e", "width": 2 },
     "window": { "width": 720, "sections": [
       { "title": "Before and now", "blocks": [ { "row": [

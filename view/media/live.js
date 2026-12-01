@@ -2,11 +2,11 @@
 // parts lies under the drawing, so the line of a box, its corners, a click and the comment icon stay Apostil's. The page gets the places of the
 // parts that show when it posts that it is ready and on each move, with the number of that message, and posts the keys that it drew with the same number; when no newer message went out since,
 // those boxes hide their pictures. So while the diagram moves, or when the page does not answer, every box shows its picture. The box takes the
-// size of its picture until the page posts the own size of the part; then the diagram draws again with the box at that size.
+// size of its picture until the page posts the own size of the part; then the diagram draws again with the box at that size, times the "scale" of the look.
 'use strict';
 
 const Live = (() => {
-  const LEAST = 0.5; // a part shows live when it is drawn at half its size or more, as a smaller one does not read
+  const LEAST = 0.25; // a part shows live when it is drawn at a quarter of its own size or more; a smaller one looks the same as its picture
   const SIZES = new Map(); // a live part (its address) -> its own size, as its page measured it
 
   /** The own size of a live part, once its page measured it; until then the box has the size of its picture. */
@@ -61,9 +61,9 @@ const Live = (() => {
       parts.forEach((part, at) => {
         const box = part.g.querySelector('image')?.getBoundingClientRect();
         if (!box) return;
-        const scale = box.width / part.width;
+        const scale = box.width / part.own.width;
         const seen = box.right > card.left && box.left < card.right && box.bottom > card.top && box.top < card.bottom;
-        if (seen && scale >= LEAST) shown.push({ key: String(at), part: part.part, x: box.left - card.left, y: box.top - card.top, width: part.width, height: part.height, scale });
+        if (seen && scale >= LEAST) shown.push({ key: String(at), part: part.part, x: box.left - card.left, y: box.top - card.top, width: part.own.width, height: part.own.height, scale });
       });
       frame.contentWindow?.postMessage({ apostil: 'parts', boxes: shown, at: sent }, origin);
     };
@@ -81,7 +81,7 @@ const Live = (() => {
         const size = event.data.sizes?.[String(at)];
         if (!Array.isArray(size) || size.length !== 2 || !size.every((one) => Number.isFinite(one) && one >= 1)) return;
         const [width, height] = size.map(Math.round);
-        if (Math.abs(width - part.width) <= 1 && Math.abs(height - part.height) <= 1) return;
+        if (Math.abs(width - part.own.width) <= 1 && Math.abs(height - part.own.height) <= 1) return;
         SIZES.set(part.live, { width, height });
         sized = true;
       });

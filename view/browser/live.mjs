@@ -10,6 +10,7 @@ import { check, errors, finish, openPage, takePicture } from './tools.mjs';
 const homeFile = fileURLToPath(new URL('../media/home.html', import.meta.url));
 const PORT = 47819;
 const LIVE = '#c026d3'; // the colour of a made-up live part: no picture of the example has it
+const OWN = 360; // the own width of the made-up part
 
 // The page of parts posts that it is ready, then draws a part of the live colour at each place that it gets, at its scale, and posts the keys that
 // it drew, the own size of each part (360 by 210, half of its picture) and the number of the message. The page of one part
@@ -81,8 +82,8 @@ try {
   page.on('pageerror', (error) => errors.push(error.message));
   await page.goto(`file://${homeFile}?look=live`);
   await drawn(page);
-  // The box takes the own size of the part when the page posts it: the diagram draws once more.
-  await page.waitForFunction((at) => document.querySelector('iframe.lk-live.on') && document.querySelector(`${at} image`)?.width.baseVal.value === 360, node, { timeout: 10000 });
+  // The box takes the own size of the part times the scale of the look (0.5) when the page posts it: the diagram draws once more.
+  await page.waitForFunction((at) => document.querySelector('iframe.lk-live.on') && document.querySelector(`${at} image`)?.width.baseVal.value === 180, node, { timeout: 10000 });
 
   // At rest: one frame under the drawing, the part drawn live over the place of its picture, which hides; the line of its rule stays over it.
   const rest = await state(page);
@@ -90,8 +91,8 @@ try {
   let color = '';
   for (let tries = 0; tries < 30 && color !== LIVE; tries += 1) color = await colorAt(page, ...rest.middle); // the frame paints in a process of its own, a little later
   await takePicture(page, '700-live-part-in-its-box.png');
-  check('a node whose look gives it a live part: one frame lies under the drawing in the colour scheme of its page, which draws the part in its box; the box takes the own size of the part, the picture hides, the line of the rule stays, and the part shows through the drawing',
-    rest.under && rest.on && rest.size.join() === '360,210' && rest.live && rest.scheme === 'light' && rest.picture === '0' && rest.line && parts.length === 1 && parts[0].part === 'holds-panel' && fits(parts[0].box, rest.box) && color === LIVE,
+  check('a node whose look gives it a live part: one frame lies under the drawing in the colour scheme of its page, which draws the part in its box; the box takes half the own size of the part, the picture hides, the line of the rule stays, and the part shows through the drawing',
+    rest.under && rest.on && rest.size.join() === '180,105' && rest.live && rest.scheme === 'light' && rest.picture === '0' && rest.line && parts.length === 1 && parts[0].part === 'holds-panel' && fits(parts[0].box, rest.box) && color === LIVE,
     JSON.stringify({ rest, parts, color }));
 
   // A zoom shows the pictures while it moves, then the part live again at its new place.
@@ -109,15 +110,15 @@ try {
   check('while the diagram moves every box shows its picture and the frame hides; at rest the part shows live again at its new size and place',
     !moving.on && !moving.live && moving.picture === '1' && after.live && after.scale > rest.scale && fits(moved[0].box, after.box), JSON.stringify({ moving, after, moved }));
 
-  // Drawn at less than half its size, the part stays a picture; a fit of the whole diagram brings it back.
-  for (let step = 0; step < 4; step += 1) await zoom(page, 400);
+  // Drawn at less than a quarter of its own size, the part stays a picture; a fit of the whole diagram brings it back.
+  for (let step = 0; step < 6; step += 1) await zoom(page, 400);
   await page.waitForTimeout(600);
   const small = await state(page);
   await page.evaluate(() => document.querySelector('#view').surface.fit(true));
   await liveOn(page);
   const back = await state(page);
-  check('a part drawn at less than half its size stays a picture, and the frame shows nothing; a fit of the diagram shows it live again',
-    small.scale < 0.5 && !small.on && !small.live && small.picture === '1' && back.live, JSON.stringify({ small, back }));
+  check('a part drawn at less than a quarter of its own size stays a picture, and the frame shows nothing; a fit of the diagram shows it live again',
+    small.box[2] / OWN < 0.25 && !small.on && !small.live && small.picture === '1' && back.live, JSON.stringify({ small, back }));
 
   // The comment icon on a live part comments on its node, as on a picture.
   const label = await page.$eval(node, (g) => g.textContent.trim());

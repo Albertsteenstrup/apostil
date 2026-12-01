@@ -751,8 +751,9 @@ const Marks = (() => {
     return SIZES.get(address);
   }
 
-  // The smallest picture that Mermaid's picture shape takes; Apostil puts the real file in after Mermaid draws, never into the text.
-  const BLANK = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=';
+  // An empty picture of the size of a box for Mermaid's picture shape; Apostil puts the real file in after Mermaid draws, never into the text. With
+  // "constraint" on, Mermaid takes the shape of this picture, so a box narrower than the wrapping width (200 px) of its label keeps its size.
+  const blankOf = ({ width, height }) => `data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='${width}' height='${height}'/%3E`;
 
   /**
    * The Mermaid text of a diagram in the look: a flow chart without the things that a rule leaves out (shownFlow), with the shapes, the words, the
@@ -782,10 +783,11 @@ const Marks = (() => {
       } else if (content?.words) lines.push(`  ${node}@{ label: "${quote(fillWords(content.words, thing.fields))}" }`);
       const file = content && (content.picture ?? content.film);
       const address = file && look.files[file];
-      const size = address && ((content.live && Live.sizeOf(content.live)) || await sizeOf(address, !!content.film));
+      const own = address && ((content.live && Live.sizeOf(content.live)) || await sizeOf(address, !!content.film));
+      const size = own && { width: Math.round(own.width * (content.scale ?? 1)), height: Math.round(own.height * (content.scale ?? 1)) };
       if (size) {
-        lines.push(`  ${node}@{ img: "${BLANK}", label: "${quote(diagram.graph.nodes[node] ?? node)}", pos: "b", w: ${size.width}, h: ${size.height} }`);
-        filled[node] = { address, film: !!content.film, live: content.live, ...size };
+        lines.push(`  ${node}@{ img: "${blankOf(size)}", label: "${quote(diagram.graph.nodes[node] ?? node)}", pos: "b", w: ${size.width}, h: ${size.height}, constraint: "on" }`);
+        filled[node] = { address, film: !!content.film, live: content.live, own, ...size };
       }
       if (slots['text.size'] === 'small' || slots['text.size'] === 'large') classes[slots['text.size'] === 'small' ? 'lkSmall' : 'lkLarge'].push(node);
       if (look.files[slots['text.icon']]) classes.lkIcon.push(node);
