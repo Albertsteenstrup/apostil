@@ -7,6 +7,7 @@ import { addDiagramToMap, saveDraft, saveMapDraft } from '../store/save';
 import type { Note } from './change-file';
 import { fileText, git, repoId } from './git';
 import { findBlock, fromWords, notesInRepo, notesOfFile, type NoteSource } from './notes-beside-code';
+import { alteredNote, type PageNote } from './page-data';
 import { Store } from './store';
 import { makeTestRepo, tempFolder, testChangeFile } from './test-repo';
 
@@ -170,4 +171,17 @@ test('the save of the map refuses a note outside its file, on a file that Git ig
   assert.deepEqual(store.getMap(repoId(repo.folder))?.map.diagrams.map((diagram) => diagram.id), ['top']);
   store.close();
   repo.remove();
+});
+
+test('a note whose code the change altered stands at its removed lines, and is replaced, to rewrite or to remove', () => {
+  // The file as it was: lines 1 to 6. The change removes lines 3 and 4; the file now has 5 lines, with line 3 added in their place.
+  const code = { lines: ['a', 'b', 'new', 'e', 'f'], changed: [[3, 3]] as [number, number][], removed: [{ at: 3, line: 3, text: 'c' }, { at: 3, line: 4, text: 'd' }] };
+  const other: PageNote = { file: 'x', lines: [3, 3], title: 'Do it the new way', key: 'k', part: '', linkedTests: 0 };
+  assert.deepEqual(alteredNote([3, 4], code, [other]), { lines: [3, 4], removed: true, fate: { kind: 'replaced', by: 'Do it the new way' } });
+  assert.deepEqual(alteredNote([3, 4], code, []), { lines: [3, 4], removed: true, fate: { kind: 'rewrite' } });
+  const cut = { lines: ['a', 'b', 'e', 'f'], changed: [] as [number, number][], removed: [{ at: 3, line: 3, text: 'c' }, { at: 3, line: 4, text: 'd' }] };
+  assert.deepEqual(alteredNote([2, 4], cut, []), { lines: [2, 4], removed: true, fate: { kind: 'remove' } });
+  // Lines added among the lines of a note, and none removed: the note stands at its lines now, to rewrite.
+  const grown = { lines: ['a', 'b', 'new', 'c'], changed: [[3, 3]] as [number, number][], removed: [] };
+  assert.deepEqual(alteredNote([2, 3], grown, []), { lines: [2, 4], removed: false, fate: { kind: 'rewrite' } });
 });

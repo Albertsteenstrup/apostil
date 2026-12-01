@@ -728,7 +728,7 @@ export class ChangePage implements vscode.CustomReadonlyEditorProvider {
         if (message.question.startsWith('pull:')) this.post(view, { type: 'answer', id: message.id, value: await this.readPull(message.question.slice(5), view) });
         // The blocks of the window of a target of the look, read when it opens (look-blocks.ts).
         else if (message.question.startsWith('blocks:')) this.post(view, { type: 'answer', id: message.id, value: blocksAnswer(this.store, page?.folder ?? this.openFolder(), message.question.slice('blocks:'.length), (file) => view.panel.webview.asWebviewUri(vscode.Uri.file(file)).toString()) });
-        else this.post(view, { type: 'answer', id: message.id, value: this.page ? answer(this.page, message.question, (path, lines) => notesBeside(this.store, this.page!, path, lines), (path) => marksBeside(this.store, this.page!, path)) : undefined });
+        else this.post(view, { type: 'answer', id: message.id, value: this.page ? answer(this.page, message.question, (path, code) => notesBeside(this.store, this.page!, path, code), (path) => marksBeside(this.store, this.page!, path)) : undefined });
         break;
       case 'askAgent':
         await this.askAgent(message.words, message.team);

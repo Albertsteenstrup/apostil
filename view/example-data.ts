@@ -160,7 +160,7 @@ if (earlier) store.saveChange(earlier);
 // The look of the note cards: a look of the example with "?look=<name>", else the default look, which shows the logos of the services.
 const pageLook = pageLooks['1'] ?? lookOfPage(store, page, address);
 page.look = pageLook && asDefault(pageLook);
-const answers = Object.fromEntries(allQuestions(page).map((question) => [question, answer(page, question, (path, lines) => notesBeside(store, page, path, lines), (path) => marksBeside(store, page, path))]));
+const answers = Object.fromEntries(allQuestions(page).map((question) => [question, answer(page, question, (path, code) => notesBeside(store, page, path, code), (path) => marksBeside(store, page, path))]));
 Object.assign(answers, lookAnswers);
 
 // Made-up map runs, read from the store as Home reads them ("?run=<name>"): the run of Home, his own session in the desktop app (it opens there) and in a

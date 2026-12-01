@@ -60,10 +60,13 @@ function attachTestWindows(into) {
 }
 
 /**
- * The colour of a note is the colour of its code, as long as that code is a diff: "del" for a note on removed lines,
- * "add" when its lines hold an added line, and none for lines that the change left alone. A note of another change (`from`) has no colour.
+ * The colour of a note is the colour of its code, as long as that code is a diff, whatever change wrote the note: "del" for a note on removed lines
+ * or a note whose code the change altered (`fate`), "add" when its lines hold an added line, and none for lines that the change left alone.
  */
-const toneOf = (rows, note, [first, last]) => (note.from ? '' : note.removed ? 'del' : rows.slice(first, last + 1).some((row) => row.kind === 'add' && hits(row, note)) ? 'add' : '');
+const toneOf = (rows, note, [first, last]) => (note.removed || note.fate ? 'del' : rows.slice(first, last + 1).some((row) => row.kind === 'add' && hits(row, note)) ? 'add' : '');
+
+/** What became of a note whose code the change altered, in words. */
+const fateText = (fate) => (fate.kind === 'replaced' ? `Replaced by “${fate.by}”` : fate.kind === 'rewrite' ? 'Its code changed: rewrite this note' : 'Its code is gone: remove this note');
 
 /**
  * A note card: title, its own linked tests, text, and what a check found. The first note of a function names it with its test count.
@@ -76,7 +79,8 @@ function noteCard(note, first, tone = '') {
   const count = first ? functionTests(note.symbol) : '';
   const start = first ? `<div class="fn">${esc(note.symbol)}${count ? ` · ${count}` : ''}</div>` : '';
   const card = html(`<div class="mc${tone && ` ${tone}`}${note.check || note.failed ? ' chk' : ''}">${start}<div class="t"><span class="nt" data-note="${esc(note.key)}">${esc(note.title)}</span>${tests}</div>`
-    + `${note.text ? `<div class="d">${esc(note.text)}</div>` : ''}${check}${note.from && !note.from.map ? `<div class="d from">From “${esc(note.from.title)}”</div>` : ''}</div>`);
+    + `${note.text ? `<div class="d">${esc(note.text)}</div>` : ''}${check}${note.fate ? `<div class="d from">${esc(fateText(note.fate))}</div>` : ''}${note.from && !note.from.map ? `<div class="d from">From “${esc(note.from.title)}”</div>` : ''}</div>`);
+  if (note.from && note.removed) return card; // a note of the file as it was: a comment goes on its removed lines
   Places.mark(card, note.from ? { kind: 'lines', file: note.file, lines: note.lines } : { kind: 'note', part: note.part, file: note.file, lines: note.lines, point: note.pointId, removed: note.removed || undefined });
   return card;
 }
@@ -758,7 +762,7 @@ async function fileView(into, path, { focus = null, nav = false, head = false, f
   const code = page.plain ? { ...asked, changed: [], removed: [] } : asked; // the answer is the file in its change, which a tab can show plain
   const rows = fileRows(code);
   // The notes of the change, then those of other saved changes; the code as it is has no removed lines.
-  const notes = [...page.notes.filter((note) => note.file === path && !(page.plain && note.removed)), ...(code.notes ?? [])];
+  const notes = [...page.notes, ...(code.notes ?? [])].filter((note) => note.file === path && !(page.plain && note.removed));
   // The notes column stands in place while the width is measured.
   into.innerHTML = shell(`<div class="cvc">${notes.length ? '<div class="cn"><div class="notes"></div></div>' : ''}</div>`);
   const scroller = into.querySelector('.cv');

@@ -12,7 +12,7 @@ import { diagramGraph, type DiagramGraph } from './diagram-graph';
 import { schemaDrawing, type SchemaDrawing } from './schema';
 import { findTests } from './find-tests';
 import { addedLines, diffLines, removedLines, toRanges, type DiffLine, type RemovedLine } from './diff-lines';
-import { notesInRepo } from './notes-beside-code';
+import { notesInRepo, type NoteHere } from './notes-beside-code';
 import { baseBranchOf, baseOf, changedFiles, commitExists, fileBytes, fileDiff, fileModes, fileText, linkTarget, notebookChange, rawFileText, repoId, tryGit, type ChangedFile } from './git';
 import { cellHead, cellsAt, inCellText, isNotebookPath, placeInCell, readNotebook, type NotebookCells } from './notebook';
 import { githubRepoOf, type PullRequestView } from './read-pull-request';
@@ -30,6 +30,7 @@ export interface PageNote extends Note {
   failed?: string; // why the line check failed
   check?: string; // the text of a fresh-check point that the code does not support this note
   pointId?: number;
+  fate?: { kind: 'replaced' | 'rewrite' | 'remove'; by?: string }; // a note whose code the change altered: replaced by the note `by`, or to rewrite, or to remove
   from?: { title: string; branch: string; map?: true }; // a note of another saved change or of the map, found by the text of its lines: where it came from (for the map, the title of its diagram); it has no colour of the diff
 }
 
@@ -549,20 +550,62 @@ export const repoRemarksOnFiles = (remarks: Remark[]): Remark[] => {
  * The notes of other saved changes of the repo beside a file of a page, found by the text of their lines (shared/notes-beside-code.ts).
  * The notes of the change of the page are on the page already, so they are left out, as is a note of another change that the page has at the same lines.
  */
-export function notesBeside(store: Store, page: PageData, path: string, lines: string[]): PageNote[] {
+export function notesBeside(store: Store, page: PageData, path: string, code: FileCode): PageNote[] {
   let found;
-  try { found = notesInRepo(store, page.folder, path, lines.join('\n')); } catch { return []; }
+  let before;
+  try {
+    found = notesInRepo(store, page.folder, path, code.lines.join('\n'));
+    before = code.before && notesInRepo(store, page.folder, path, code.before.join('\n'));
+  } catch {
+    return [];
+  }
   const own = page.notes.filter((note) => note.file === path && !note.removed);
-  return found.notes
-    .filter((here) => (here.change.map || here.change.id !== page.changeId) && !own.some((note) => note.title === here.note.title && note.lines[0] === here.lines[0] && note.lines[1] === here.lines[1]))
-    .map((here) => ({
-      file: path, lines: here.lines, title: here.note.title, ...(here.note.text ? { text: here.note.text } : {}), ...(here.note.symbol ? { symbol: here.note.symbol } : {}),
-      key: `beside:${here.key}`, part: '', linkedTests: 0, from: { title: here.change.title, branch: here.change.branch, ...(here.change.map ? { map: true as const } : {}) },
-    }));
+  const others = (notes: NoteHere[]) => notes.filter((here) => here.change.map || here.change.id !== page.changeId);
+  const asNote = (here: NoteHere, lines: [number, number]): PageNote => ({
+    file: path, lines, title: here.note.title, ...(here.note.text ? { text: here.note.text } : {}), ...(here.note.symbol ? { symbol: here.note.symbol } : {}),
+    key: `beside:${here.key}`, part: '', linkedTests: 0, from: { title: here.change.title, branch: here.change.branch, ...(here.change.map ? { map: true as const } : {}) },
+  });
+  const now = others(found.notes)
+    .filter((here) => !own.some((note) => note.title === here.note.title && note.lines[0] === here.lines[0] && note.lines[1] === here.lines[1]))
+    .map((here) => asNote(here, here.lines));
+  const kept = new Set(found.notes.map((here) => here.key));
+  const old = others(before?.notes ?? []).filter((here) => !kept.has(here.key)).flatMap((here) => {
+    const altered = alteredNote(here.lines, code, [...own, ...now]);
+    return altered ? [{ ...asNote(here, altered.lines), ...(altered.removed ? { removed: true } : {}), fate: altered.fate }] : [];
+  });
+  return [...now, ...old];
 }
 
-/** Gives the notes of other changes beside a file, for the answer to "code:<path>". */
-export type OtherNotes = (path: string, lines: string[]) => PageNote[];
+/** The code of a file for the notes beside it: its lines now, its added and removed lines, and its lines at the base when the change removed some. */
+export type FileCode = Pick<CodeAnswer, 'lines' | 'changed' | 'removed'> & { before?: string[] };
+
+/**
+ * Where a note of the file as it was stands in the diff, and what the change made of it. A note with removed lines stands beside them (in the file
+ * as it was); a note whose lines all stay, with lines added among them, stands at its lines now. The note is replaced when another note stands on
+ * the lines that the change added there, to rewrite when the change added lines there with no note, and to remove when the change only removed its code.
+ */
+export function alteredNote([first, last]: [number, number], code: FileCode, notesNow: PageNote[]): { lines: [number, number]; removed: boolean; fate: NonNullable<PageNote['fate']> } | undefined {
+  const added = new Set(code.changed.flatMap(([from, to]) => Array.from({ length: to - from + 1 }, (_, at) => from + at)));
+  const nowOf = new Map<number, number>(); // a line of the file as it was that the change kept -> its line now
+  let was = 1;
+  for (let line = 1; line <= code.lines.length + 1; line++) {
+    for (const removed of code.removed.filter((one) => one.at === line)) was = removed.line + 1;
+    if (line <= code.lines.length && !added.has(line)) nowOf.set(was++, line);
+  }
+  const gone = code.removed.filter((one) => first <= one.line && one.line <= last);
+  const stays = Array.from({ length: last - first + 1 }, (_, at) => nowOf.get(first + at)).filter((line): line is number => line !== undefined);
+  const places = [...gone.map((one) => one.at), ...stays];
+  if (!places.length) return undefined;
+  const [low, high] = [Math.min(...places), Math.max(...places)];
+  const near = code.changed.filter(([from, to]) => to >= low && from <= high);
+  const by = notesNow.find((note) => note.lines && near.some(([from, to]) => note.lines[1] >= from && note.lines[0] <= to));
+  const fate: NonNullable<PageNote['fate']> = by ? { kind: 'replaced', by: by.title } : near.length ? { kind: 'rewrite' } : { kind: 'remove' };
+  if (gone.length) return { lines: [first, last], removed: true, fate };
+  return stays.length ? { lines: [stays[0]!, stays.at(-1)!], removed: false, fate } : undefined;
+}
+
+/** Gives the notes of other changes beside a file, for the answer to "code:<path>": those that stand now, and those whose code the change altered. */
+export type OtherNotes = (path: string, code: FileCode) => PageNote[];
 
 /**
  * The look of the repo of a page, for the whole page of a change and its file tabs; also for a repo with no map, whose look then has no marks.
@@ -706,7 +749,8 @@ export function answer(page: PageData, question: string, others?: OtherNotes, ma
   if (kind === 'code') {
     const code = codeOf(page, key);
     const beside = code.status !== 'removed' && !page.head;
-    const notes = others && beside ? others(key, code.lines) : [];
+    const before = code.removed.length && code.status !== 'added' ? fileText(page.folder, key, page.base)?.replace(/\n$/, '').split('\n') : undefined;
+    const notes = others && beside ? others(key, { ...code, ...(before ? { before } : {}) }) : [];
     const marks = marksOf && beside ? marksOf(key) : [];
     return { ...code, ...(notes.length ? { notes } : {}), ...(marks.length ? { marks } : {}) };
   }

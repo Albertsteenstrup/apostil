@@ -478,9 +478,9 @@ try {
   await openTab('src/library/lending/hold_models.py');
   await reveal([46, 46]);
   const ofMap = await noteBeside('Refuse an unknown branch', 46);
-  check('a file tab shows the note of another saved change and a note of the map beside their lines, found by their text, with no colour of the diff; the first names the change it came from, the second says nothing of where it came from',
+  check('a file tab shows the note of another saved change and a note of the map beside their lines, found by their text, each with the colour of its lines (none beside lines that the change left alone, green beside added lines); the first names the change it came from, the second says nothing of where it came from',
     !!earlier && earlier.tone.length === 0 && earlier.from === 'From “A test date for the night jobs”' && earlier.rowAdded === false && earlier.off < 40
-      && !!ofMap && ofMap.cards === 2 && ofMap.tone.length === 0 && ofMap.from === undefined && !ofMap.mapLine && ofMap.off < 40, JSON.stringify({ earlier, ofMap }));
+      && !!ofMap && ofMap.cards === 2 && ofMap.tone.join() === (ofMap.rowAdded ? 'add' : '') && ofMap.from === undefined && !ofMap.mapLine && ofMap.off < 40, JSON.stringify({ earlier, ofMap }));
   // A file whose first change is below the first screen opens at that change; scrolled to the top, the counter still names its first change.
   await openTab('src/library/night_jobs.py');
   const opened = await tab.evaluate(() => ({ nav: document.querySelector('.nav .steps').textContent, atChange: (() => { const row = document.querySelector('.cv .code .l.add, .cv .code .l.del'); return !!row && row.getBoundingClientRect().top < innerHeight; })() }));
