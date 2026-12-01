@@ -1124,7 +1124,7 @@ const Conversation = (() => {
     });
   }
   window.addEventListener('message', (event) => {
-    if (event.data?.type !== 'written') return;
+    if (event.source !== window.parent || event.data?.type !== 'written') return;
     const resolve = answerOf.get(event.data.id); // only a write that this page sent has an answer that waits
     if (typeof resolve !== 'function') return;
     answerOf.delete(event.data.id);

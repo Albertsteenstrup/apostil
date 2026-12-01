@@ -53,14 +53,23 @@ const Live = (() => {
       parts.forEach((part, at) => part.g.classList.toggle('lk-live-on', keys.includes(String(at))));
     };
     let sent = 0; // the number of the newest message to the page
+    const moves = new MutationObserver(() => send());
+    const sizes = new ResizeObserver(() => send()); // a drawing in a panel or a card takes another size with the same viewBox
+    const stop = () => {
+      moves.disconnect();
+      sizes.disconnect();
+      removeEventListener('message', heard);
+      document.removeEventListener('apostil-focus', send);
+    };
     const send = () => {
+      if (!frame.isConnected) return stop();
       show();
       sent += 1;
       const card = frame.getBoundingClientRect();
       const shown = [];
       parts.forEach((part, at) => {
         const box = part.g.querySelector('image')?.getBoundingClientRect();
-        if (!box) return;
+        if (!box || (part.g.closest('.stage.focus') && !part.g.classList.contains('tied'))) return; // a faint box under the focus shows its faint picture
         const scale = box.width / part.own.width;
         const seen = box.right > card.left && box.left < card.right && box.bottom > card.top && box.top < card.bottom;
         if (seen && scale >= LEAST) shown.push({ key: String(at), part: part.part, x: box.left - card.left, y: box.top - card.top, width: part.own.width, height: part.own.height, scale });
@@ -68,10 +77,11 @@ const Live = (() => {
       frame.contentWindow?.postMessage({ apostil: 'parts', boxes: shown, at: sent }, origin);
     };
     const heard = (event) => {
-      if (!frame.isConnected) return removeEventListener('message', heard);
+      if (!frame.isConnected) return stop();
       if (event.source !== frame.contentWindow || event.origin !== origin) return;
       if (event.data?.apostil === 'ready') { // it listens now: on its first load, and after a reload of the dev server
-        frame.style.colorScheme = schemeFor(event.data.scheme);
+        frame.dataset.takes = String(event.data.scheme ?? 'normal');
+        frame.style.colorScheme = schemeFor(frame.dataset.takes);
         return send();
       }
       if (event.data?.apostil !== 'shown' || event.data.at !== sent || !Array.isArray(event.data.keys)) return;
@@ -88,8 +98,15 @@ const Live = (() => {
       if (sized) dispatchEvent(new Event('apostil-live-size')); // the page draws the diagram again, each box at the size of its part
     };
     addEventListener('message', heard);
-    new MutationObserver(send).observe(svg, { attributes: true, attributeFilter: ['viewBox'] });
+    document.addEventListener('apostil-focus', send);
+    moves.observe(svg, { attributes: true, attributeFilter: ['viewBox'] });
+    sizes.observe(svg);
   }
+
+  // Another theme of VS Code: each frame takes the scheme of its page again.
+  new MutationObserver(() => {
+    for (const frame of document.querySelectorAll('iframe.lk-live[data-takes]')) frame.style.colorScheme = schemeFor(frame.dataset.takes);
+  }).observe(document.body, { attributes: true, attributeFilter: ['class'] });
 
   // A page in a block (blocks.js) may post its height, so that all of it shows.
   addEventListener('message', (event) => {

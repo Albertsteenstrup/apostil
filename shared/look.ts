@@ -1293,7 +1293,16 @@ export const BLOCK_KINDS = Object.keys(LOOK_PARTS.blocks);
 const SOURCE_FIELDS: Record<string, string[]> = { table: ['file', 'columns', 'rows'], bars: ['file', 'label', 'value', 'rows'], fields: ['file', 'keys'], state: ['file', 'key'], code: ['file', 'lines', 'key'] };
 
 /** An address of a dev server on this computer, the one place that a live part comes from (the pages allow frames of these hosts only). */
-const isLocalAddress = (value: unknown) => isText(value) && /^http:\/\/(?:localhost|127\.0\.0\.1|[a-z0-9-]+\.localhost):\d+\/\S*$/.test(value);
+/** An address of a dev server on this computer that a browser opens: a port up to 65535, and a path whose escapes decode. */
+const isLocalAddress = (value: unknown) => {
+  if (!isText(value) || !/^http:\/\/(?:localhost|127\.0\.0\.1|[a-z0-9-]+\.localhost):\d+\/\S*$/.test(value)) return false;
+  try {
+    decodeURIComponent(new URL(value).pathname);
+    return true;
+  } catch {
+    return false;
+  }
+};
 
 /** The kind of a block: its one field besides "title"; undefined when it has none or several. */
 export function blockKind(block: unknown): string | undefined {

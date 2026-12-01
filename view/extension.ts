@@ -37,7 +37,7 @@ import type { Target } from '../shared/look';
 
 let store: Store | undefined;
 const TREE_SHOWS_MS = 300; // how long the tree "Files" shows before it marks the file in front
-const MARKDOWN_VIEWS = ['vscode.markdown.editor', 'vscode.markdown.preview.editor']; // VS Code's own Markdown Editor and Preview
+const MARKDOWN_VIEWS = ['vscode.markdown.editor', 'vscode.markdown.preview.editor']; // VS Code's own Markdown Editor, and the Preview of "Reopen Editor With…" (not the panel of "Markdown: Open Preview")
 // The store files that the watcher looks at. SQLite writes to the "-wal" file first; a folder watch on macOS misses those writes.
 const storeFiles = (): string[] => ['apostil.sqlite', 'apostil.sqlite-wal'].map((name) => join(storeFolder(), name));
 

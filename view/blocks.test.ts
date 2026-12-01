@@ -46,7 +46,9 @@ test('a live part comes only from a dev server on this computer, and in a node i
   const content = (given: object) => lookProblems({ rules: [{ pick: jobs, content: given }] }, context);
   assert.deepEqual([page({ live }), content({ picture, live }), content({ picture, live, scale: 0.5 })], [[], [], []]);
   assert.match(page({ live: 'https://example.com/parts/button' }).join(), /^Page "opening-hours", block 1: "live" must be http:\/\/localhost:<port>\/<path>\/<part>/);
-  assert.match(content({ picture, live: 'http://192.168.1.4:5173/parts/button' }).join(), /^Rule 1, "content": "live" must be http:\/\/localhost:<port>/);
+  for (const wrong of ['http://192.168.1.4:5173/parts/button', 'http://localhost:99999/parts/button', 'http://localhost:5173/parts/100%']) {
+    assert.match(content({ picture, live: wrong }).join(), /^Rule 1, "content": "live" must be http:\/\/localhost:<port>/, wrong);
+  }
   assert.deepEqual(content({ live }), ['Rule 1: "live" goes with "picture" in "content".']);
   assert.deepEqual(content({ scale: 0.5 }), ['Rule 1: "scale" goes with "picture" or "film" in "content".']);
   assert.match(content({ picture, scale: 2 }).join(), /^Rule 1, "content": "scale" must be 0\.1 to 1/);

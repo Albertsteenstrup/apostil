@@ -766,6 +766,7 @@ document.addEventListener('click', (event) => {
 // Messages from VS Code: new data with the path, a new path, a diagram of the map to show (a step back along the path), and the comment key.
 addEventListener('apostil-live-size', () => Home.render()); // a live part has another size than its picture (media/live.js)
 window.addEventListener('message', (event) => {
+  if (event.source !== window.parent) return; // only VS Code, not a frame of a dev server in a drawing (media/live.js)
   const message = event.data;
   if (message?.type === 'data') {
     // Only the comments changed (one saved, resolved or answered): their marks and the card change, and the drawing stays, so nothing blinks.

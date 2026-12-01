@@ -425,7 +425,7 @@ function reviewerFaces(reviewers, size = 's') {
 }
 
 window.addEventListener('message', (event) => {
-  if (event.data?.type !== 'answer') return;
+  if (event.source !== window.parent || event.data?.type !== 'answer') return;
   waiting.get(event.data.id)?.(event.data.value);
   waiting.delete(event.data.id);
 });

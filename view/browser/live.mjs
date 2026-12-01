@@ -145,6 +145,26 @@ try {
   check('the window of a live part shows the picture before at the left and the part live now at the right, as tall as its page posts; with the comment icon on, the live page takes no pointer',
     shown.before && shown.now === `http://localhost:${PORT}/parts/holds-panel` && shown.side && pointer === 'none', JSON.stringify({ shown, pointer }));
 
+  // A focus on another box: the live part shows its faint picture; when the focus ends, the part shows live again.
+  await page.mouse.move(5, 5);
+  await page.keyboard.press('Escape');
+  await page.waitForSelector('.win', { state: 'detached', timeout: 3000 }).catch(() => {});
+  await page.locator('#view g.node:not([id*="flowchart-writing-"])').first().click();
+  await page.mouse.move(5, 5);
+  await page.waitForFunction((at) => !document.querySelector(at).classList.contains('lk-live-on'), node, { timeout: 5000 }).catch(() => {});
+  const faint = await state(page);
+  await page.keyboard.press('Escape');
+  await liveOn(page);
+  const lit = await state(page);
+  check('a focus on another box shows the faint picture of the live part, and the end of the focus shows it live again',
+    !faint.live && faint.picture === '1' && lit.live, JSON.stringify({ faint, lit }));
+
+  // A message that the page of parts posts reaches no listener of Apostil: its "new data" does not replace the data of Home.
+  await page.evaluate(() => { window.keptData = Home.data; });
+  await page.frames().find((one) => one.url() === `http://localhost:${PORT}/parts/`).evaluate(() => parent.postMessage({ type: 'data', data: { diagrams: [] } }, '*'));
+  await page.waitForTimeout(300);
+  check('new data that the page of parts posts does not change Home', await page.evaluate(() => Home.data === window.keptData));
+
   // With no dev server the boxes keep their pictures, and nothing fails.
   server.closeAllConnections();
   server.close();

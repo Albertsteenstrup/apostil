@@ -478,6 +478,7 @@ function focusOn(stage, graph, node, diagram, quiet = false) {
   const again = focus?.stage === stage && focus.node === node;
   if (focus) focusNode(focus.stage, focus.graph, null);
   const name = node && !again ? focusNode(stage, graph, node) : null;
+  document.dispatchEvent(new Event('apostil-focus')); // live parts (media/live.js) show only in the boxes that the focus leaves lit
   focus = name ? { stage, graph, node, diagram } : null;
   endFocusLine();
   const extra = focusListener ? focusListener(focus, quiet) : '';
