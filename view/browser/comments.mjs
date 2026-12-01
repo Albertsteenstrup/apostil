@@ -805,7 +805,7 @@ try {
   await page.keyboard.press('Meta+Shift+Period');
   allDiffs.listAim = await page.evaluate(() => {
     const list = document.querySelector('.diffs.rows');
-    return { aimed: list.classList.contains('aim'), line: getComputedStyle(list).outlineStyle, files: list.querySelectorAll('.aim').length };
+    return { aimed: list.classList.contains('aim'), line: getComputedStyle(list.parentElement).outlineStyle, files: list.querySelectorAll('.aim').length };
   });
   await page.mouse.click(firstPart.x + 10, firstPart.y + firstPart.height / 2);
   await page.waitForSelector(`${boxField}:focus`, { timeout: 3000 }).catch(() => {});
