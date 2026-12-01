@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <!-- Inside VS Code, home-page.ts puts its own source in place of 'self', a new nonce in place of "apostil", and a base address. -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' data:; media-src 'self'; font-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'nonce-apostil'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; frame-src http://localhost:* http://127.0.0.1:* http://*.localhost:*; img-src 'self' data:; media-src 'self'; font-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'nonce-apostil'">
 <!--base-->
 <title>Home</title>
 <link rel="stylesheet" href="look.css">
@@ -23,6 +23,7 @@
 <script nonce="apostil" src="diagram-stage.js"></script>
 <script nonce="apostil" src="overview.js"></script>
 <script nonce="apostil" src="schema.js"></script>
+<script nonce="apostil" src="live.js"></script>
 <script nonce="apostil" src="marks.js"></script>
 <script nonce="apostil" src="blocks.js"></script>
 <script nonce="apostil" src="answer-links.js"></script>

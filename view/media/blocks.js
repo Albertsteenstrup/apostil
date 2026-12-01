@@ -53,6 +53,7 @@ const Blocks = (() => {
         break;
       case 'button': inner = `<button class="bk-press" data-bk-go="${go(value.target)}" title="${esc(Marks.targetWords(value.target))}">${esc(value.name)}</button>`; break;
       case 'picture': inner = `<img class="bk-image" src="${esc(value)}" alt="${esc(block.title ?? '')}">`; break;
+      case 'live': inner = `<iframe class="bk-live" src="${esc(value)}" sandbox="allow-scripts allow-same-origin" title="${esc(block.title ?? value)}"></iframe>`; break;
       case 'diagram':
         inner = `<a class="bk-panel" data-bk-go="${go({ place: { diagram: value.id } })}" data-bk-panel="${panels.push(value) - 1}" title="${esc(`Opens ${value.title} on Home.`)}">`
           + `<div class="bk-drawing"></div><span class="bk-caption">${esc(value.title)}</span></a>`;

@@ -1424,9 +1424,17 @@ body.vscode-high-contrast .lk-fill{--lk-fill:var(--d-node)}body.vscode-high-cont
 .stage path.lk-wide{stroke-width:var(--lk-width)!important}
 .stage path.lk-dashed{stroke-dasharray:6 4!important}
 /* The frame of a picture or a film whose box has a line, a width or a dash (fill() in media/marks.js): the line of the node's own rule, or the line of a node. */
-.stage .lk-frame{fill:none;stroke:var(--d-nodeline);stroke-width:1px;pointer-events:none}
+.stage .lk-frame{fill:none!important;opacity:1!important;stroke:var(--d-nodeline);stroke-width:1px;pointer-events:none} /* over Mermaid's "#<id> .image-shape rect", which paints a rect half clear */
 .stage g.image-shape.lk-line .lk-frame{stroke:var(--lk-line)}
 .stage g.image-shape.lk-wide .lk-frame{stroke-width:var(--lk-width)}
+/* a part drawn live (media/live.js): its frame lies under the drawing, clear, in the colour scheme that its page takes; a box drawn live hides its picture */
+iframe.lk-live{position:absolute;inset:0;width:100%;height:100%;border:0;pointer-events:none;opacity:0;color-scheme:light}
+iframe.lk-live.on{opacity:1}
+iframe.lk-live ~ svg{position:relative}
+.stage g.lk-live-on :is(image,path[stroke="none"]){opacity:0}
+.stage g.lk-has-live > :not(.mk-holder){scale:none!important;transition:none!important} /* no growth under the pointer, which the live part could not follow */ /* the picture and the plate that Mermaid lays under it */
+iframe.bk-live{display:block;width:100%;height:160px;border:1px solid var(--line);border-radius:6px}
+body.picking iframe.bk-live{pointer-events:none} /* the comment icon goes over a live page as over a picture */
 .stage g.image-shape.lk-dashed .lk-frame{stroke-dasharray:6 4}
 /* A node that the look fills with a picture or a film: a node all the same, which grows under the pointer when a click opens it. */
 .stage g.image-shape.go > :not(.mk-holder){transition:scale .15s ease-out}

@@ -40,9 +40,18 @@ test('the look of the example passes, and so does each block in its written form
   ), []);
 });
 
+test('a live part comes only from a dev server on this computer, and in a node it goes with a picture, which gives its size', () => {
+  const live = 'http://localhost:5173/parts/button';
+  const content = (given: object) => lookProblems({ rules: [{ pick: jobs, content: given }] }, context);
+  assert.deepEqual([page({ live }), content({ picture: 'apostil-look-picture-week.svg', live })], [[], []]);
+  assert.match(page({ live: 'https://example.com/parts/button' }).join(), /^Page "opening-hours", block 1: "live" must be an address of a dev server on this computer/);
+  assert.match(content({ picture: 'apostil-look-picture-week.svg', live: 'http://192.168.1.4:5173/parts/button' }).join(), /^Rule 1, "content": "live" must be an address of a dev server/);
+  assert.deepEqual(content({ live }), ['Rule 1: "live" goes with "picture" in "content".']);
+});
+
 test('each fault of a block, a page and a target has its sentence, with the nearest right name', () => {
   assert.deepEqual(page({ text: 'a' }, { tabel: { columns: ['a'], rows: [] } }),
-    ['Page "opening-hours", block 2: "tabel" is no block. The blocks are "text", "fields", "table", "bars", "code", "state", "links", "button", "picture", "diagram", "row". The nearest is "table".']);
+    ['Page "opening-hours", block 2: "tabel" is no block. The blocks are "text", "fields", "table", "bars", "code", "state", "links", "button", "picture", "live", "diagram", "row". The nearest is "table".']);
   assert.deepEqual(page({ text: 'a' }, { table: BRANCHES }), ['Page "opening-hours", block 2: a table from a file needs "columns". The file data/branches.csv has: branch, opens, closes, hours.']);
   assert.deepEqual(page({ text: 'a' }, { table: { ...BRANCHES, columns: ['branch', 'open'] } }),
     ['Page "opening-hours", block 2: the file data/branches.csv has no column "open". Its columns are branch, opens, closes, hours. The nearest is "opens".']);

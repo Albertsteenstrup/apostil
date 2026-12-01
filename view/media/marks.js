@@ -785,7 +785,7 @@ const Marks = (() => {
       const size = address && await sizeOf(address, !!content.film);
       if (size) {
         lines.push(`  ${node}@{ img: "${BLANK}", label: "${quote(diagram.graph.nodes[node] ?? node)}", pos: "b", w: ${size.width}, h: ${size.height} }`);
-        filled[node] = { address, film: !!content.film, ...size };
+        filled[node] = { address, film: !!content.film, live: content.live, ...size };
       }
       if (slots['text.size'] === 'small' || slots['text.size'] === 'large') classes[slots['text.size'] === 'small' ? 'lkSmall' : 'lkLarge'].push(node);
       if (look.files[slots['text.icon']]) classes.lkIcon.push(node);
@@ -1111,11 +1111,13 @@ const Marks = (() => {
       if (box.slots['text.color'] && title) paint(title, 'words', lineColors(box.slots['text.color'], READS));
     }
     const spread = spreadOf(Object.values(things));
+    const live = [];
     for (const g of svg.querySelectorAll('g.node, g.image-shape')) {
       const thing = things[ctx.nodeKey(g)];
       if (!thing) continue;
       paintBox(g, thing.slots);
       if (filled[thing.node]) fill(g, filled[thing.node]);
+      if (filled[thing.node]?.live) live.push({ g, ...filled[thing.node] });
       const icon = look.files[thing.slots['text.icon']];
       if (icon) g.style.setProperty('--lk-icon', `url("${icon}")`);
       const shown = drawCorners(g, boxOf(g), thing.slots, thing.marks, look, spread, {
@@ -1146,6 +1148,7 @@ const Marks = (() => {
       const stack = [...new Set(edge.marks.map((mark) => mark.set))].flatMap((set) => stackOf(edge.marks, set, spread));
       stackAt(holder, look, stack, 'At the line of this arrow', Object.assign((one) => (one.marks.length === 1 ? (ctx.open(one.marks[0].file, one.marks[0].at), true) : false), { open: ctx.open }));
     }
+    if (live.length) Live.attach(svg, live);
     return svg.innerHTML.length !== before;
   }
 

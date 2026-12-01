@@ -56,6 +56,7 @@ const VALUES = {
   fields: 'a list of the fields of the thing that show, in their order',
   picture: `a file of ${FILE_USES.picture.endings.join(', ')}, at most 2 MB`,
   film: 'an mp4 file with H.264 video, at most 20 MB; VS Code plays no other kind of film, and a film plays with no sound',
+  live: 'an address of a dev server on this computer, http://localhost:<port>/<path>/<part>, beside a picture: the page /<path>/ draws the part live in its box; the picture gives the size and shows while the part is small, moves or gets no answer',
   icon: 'a file of an icon in the repo folder',
   size: `one of ${SIZES.join(', ')}`,
   button: '{ "icon": a file of an icon, "name": what it is in a few words, "action"?: one target }',
@@ -101,7 +102,7 @@ export interface LookPartsList {
   }>>;
   picks: Readonly<Record<string, string | { what: string; area?: string; words?: readonly string[]; example?: Example }>>;
   slots: Readonly<Record<string, {
-    what: string; one?: boolean; target?: boolean; fields: Readonly<Record<string, ValueKind>>; example?: Example; area?: string; words?: readonly string[];
+    what: string; one?: boolean; with?: Readonly<Record<string, string>>; target?: boolean; fields: Readonly<Record<string, ValueKind>>; example?: Example; area?: string; words?: readonly string[];
     core?: true | readonly string[]; // true: every field is in the core; a list: these fields
     gets?: Readonly<Record<string, string>>; // a slot that is one target gives its words as "target"
   }>>;
@@ -145,7 +146,7 @@ export const LOOK_PARTS = {
   components: {
     node: {
       what: 'a node of a diagram of the map', area: 'diagrams', core: true, slots: ['box', 'content', 'corners', 'show', 'text', 'click', 'input', 'window'], words: ['box', 'area', 'part', 'folder', 'module'],
-      takes: { content: ['words', 'picture', 'film'], show: ['shown'], text: ['size', 'icon'] },
+      takes: { content: ['words', 'picture', 'film', 'live'], show: ['shown'], text: ['size', 'icon'] },
       fields: { title: 'text', files: 'count', down: 'yes' }, sections: ['files', 'changes', 'marks'],
       example: { pick: ONE_NODE, box: { color: BLUE, shape: 'cyl' } },
     },
@@ -529,9 +530,9 @@ export const LOOK_PARTS = {
     },
     content: {
       what: 'words, the fields that show, or a picture or film in its place', one: true, core: ['words'],
-      fields: { words: 'words', fields: 'fields', picture: 'picture', film: 'film' },
-      words: ['text', 'label', 'name', 'rename', 'template', 'image', 'photo', 'screenshot', 'video', 'movie', 'gif'],
-      gets: { words: 'other words', fields: 'other fields', picture: 'a picture', film: 'a film' },
+      fields: { words: 'words', fields: 'fields', picture: 'picture', film: 'film', live: 'live' }, with: { live: 'picture' },
+      words: ['text', 'label', 'name', 'rename', 'template', 'image', 'photo', 'screenshot', 'video', 'movie', 'gif', 'live', 'component', 'storybook'],
+      gets: { words: 'other words', fields: 'other fields', picture: 'a picture', film: 'a film', live: 'a live part' },
       example: { pick: ONE_NODE, content: { picture: '<file>' } },
     },
     corners: {
@@ -680,6 +681,7 @@ export const LOOK_PARTS = {
     links: { what: 'links, each to a target', form: '{ "links": [ { "name": "<words>", "target": <target> } ] }', area: 'blocks', words: ['link', 'go to', 'open', 'see also'], example: { links: [{ name: 'The code', target: { file: '<file>' } }] } },
     button: { what: 'a button that goes to a target', form: '{ "button": { "name": "<words>", "target": <target> } }', area: 'blocks', words: ['press', 'action', 'run'], example: { button: { name: 'Open the code', target: { file: '<file>' } } } },
     picture: { what: 'a picture, kept in Apostil\'s store', form: '{ "picture": "<file>" }', area: 'blocks', words: ['image', 'figure', 'screenshot', 'photo'], example: { picture: 'apostil-look-figure.png' } },
+    live: { what: 'a page of a dev server on this computer, live; the page may post { "apostil": "height", "height": <pixels> }', form: '{ "live": "http://localhost:<port>/<path>" }', area: 'blocks', words: ['component', 'part', 'preview', 'storybook'], example: { live: 'http://localhost:5173/parts/button' } },
     diagram: { what: 'a diagram of the map, small; a click opens it on Home', form: '{ "diagram": "<id>" }', area: 'blocks', words: ['map', 'flow', 'process', 'drawing'], example: { diagram: '<diagram>' } },
     row: { what: 'two or three blocks side by side, one under the other when narrow; no row in a row', form: '{ "row": [<block>, <block>] }', area: 'blocks', words: ['columns', 'side by side', 'layout'], example: { row: [{ text: 'Left' }, { text: 'Right' }] } },
   },
@@ -781,7 +783,7 @@ export type CornerFill = { set: string } | Button | null;
 export interface LookRule {
   pick: Pick;
   box?: { color?: string; line?: string; width?: number; dashed?: boolean; shape?: string };
-  content?: { words?: string; fields?: string[]; picture?: string; film?: string };
+  content?: { words?: string; fields?: string[]; picture?: string; film?: string; live?: string };
   corners?: Partial<Record<Corner, CornerFill>>;
   note?: { color?: string };
   arrow?: { color?: string; width?: number; dashed?: boolean; icon?: Button; head?: string };
@@ -1088,7 +1090,7 @@ function whereProblems(where: unknown, at: string, ctx: RuleContext): string[] {
 
 /** The problems of one slot of a rule: the fields that its component takes, each with a value of its kind. */
 function slotProblems(slot: SlotName, given: unknown, at: string, ctx: RuleContext): string[] {
-  const about = LOOK_PARTS.slots[slot] as { one?: boolean; target?: boolean; fields: Record<string, ValueKind> };
+  const about = LOOK_PARTS.slots[slot] as { one?: boolean; with?: Record<string, string>; target?: boolean; fields: Record<string, ValueKind> };
   const where = `${at}, "${slot}"`;
   const only = ctx.component.targets;
   if (about.target && only && isObject(given) && !Object.keys(given).some((key) => only.includes(key))) {
@@ -1099,7 +1101,10 @@ function slotProblems(slot: SlotName, given: unknown, at: string, ctx: RuleConte
   const fields = Object.keys(about.fields);
   const takes = ctx.component.takes?.[slot] ?? fields;
   if (!isObject(given)) return [`${at}: "${slot}" must be an object with any of ${listed(takes)}.`];
-  if (about.one && Object.keys(given).length !== 1) return [`${at}: "${slot}" must hold one of ${listed(takes)}.`];
+  const paired = about.with ?? {};
+  const lone = Object.entries(paired).find(([key, needs]) => key in given && !(needs in given));
+  if (lone) return [`${at}: "${lone[0]}" goes with "${lone[1]}" in "${slot}".`];
+  if (about.one && Object.keys(given).filter((key) => !(key in paired)).length !== 1) return [`${at}: "${slot}" must hold one of ${listed(takes)}.`];
   const problems = unknownFields(given, fields, where);
   for (const [field, kind] of Object.entries(about.fields)) {
     if (!(field in given)) continue;
@@ -1130,6 +1135,7 @@ export function valueProblem(kind: ValueKind, value: unknown, at: string, field:
     case 'head': return HEADS.includes(value as string) ? [] : wrong;
     case 'direction': return DIRECTIONS.includes(value as string) ? [] : wrong;
     case 'text': case 'picture': case 'film': case 'icon': return isText(value) ? [] : wrong;
+    case 'live': return isLocalAddress(value) ? [] : wrong;
     case 'words':
       if (!isText(value)) return wrong;
       return fieldsInWords(value).filter((name) => !known.includes(name))
@@ -1283,6 +1289,9 @@ export const BLOCK_KINDS = Object.keys(LOOK_PARTS.blocks);
 /** The fields of a file source of each block that takes one: a table, bars, fields, a state, and code (its lines, or a key of a JSON file). */
 const SOURCE_FIELDS: Record<string, string[]> = { table: ['file', 'columns', 'rows'], bars: ['file', 'label', 'value', 'rows'], fields: ['file', 'keys'], state: ['file', 'key'], code: ['file', 'lines', 'key'] };
 
+/** An address of a dev server on this computer, the one place that a live part comes from (the pages allow frames of these hosts only). */
+const isLocalAddress = (value: unknown) => isText(value) && /^http:\/\/(?:localhost|127\.0\.0\.1|[a-z0-9-]+\.localhost):\d+\/\S*$/.test(value);
+
 /** The kind of a block: its one field besides "title"; undefined when it has none or several. */
 export function blockKind(block: unknown): string | undefined {
   if (!isObject(block)) return undefined;
@@ -1372,6 +1381,7 @@ function oneBlockProblems(block: unknown, at: string, context: LookContext): str
       if (!isObject(value) || !isText(value.name)) return [...problems, form];
       return [...problems, ...unknownFields(value, ['name', 'target'], `${at}, "button"`), ...targetProblems(value.target, `${at}, "button"`, context)];
     case 'picture': return isText(value) ? problems : [...problems, form]; // set-look reads the file and keeps it
+    case 'live': return isLocalAddress(value) ? problems : [...problems, `${at}: "live" must be ${VALUES.live}.`];
     case 'diagram':
       if (isText(value) && diagramIds(context.map).has(value)) return problems;
       return [...problems, `${at}: "${String(value)}" is no diagram of the map. apostil map lists the ids of the diagrams; a process is "process:<id>".${nearestPart(value, [...diagramIds(context.map)])}`];
