@@ -6,8 +6,6 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { doneOf, expectedOf, shownTime, timeLeft, type MapPlan, type SaveTime } from './map-estimate';
 
-const START = Date.parse('2026-11-18T10:00:00.000Z');
-const at = (minute: number): number => START + minute * 60_000;
 const round = (minutes: number): number => Math.round(minutes * 100) / 100;
 
 /**
@@ -22,15 +20,15 @@ const WRITERS = 400 / 60 + 15 + 8 + 2;
 const ALL = OVERVIEW + WRITERS + 10;
 
 test('the time left of a plan with nothing done is its expected time, and the stage that runs now counts the time it has already run', () => {
-  const start = timeLeft(plan, [], START, at(0));
+  const start = timeLeft(plan, [], 0);
   assert.equal(round(start.minutes), round(ALL));
   assert.equal(start.share, 0);
   // Three minutes in, nothing saved: the overview has run 3 of its 6.5 minutes.
-  const three = timeLeft(plan, [], START, at(3));
+  const three = timeLeft(plan, [], 3);
   assert.equal(round(three.minutes), round(ALL - 3));
   assert.ok(three.share > 0.05 && three.share < 0.07, String(three.share));
   // A writer that takes long does not bring its stage to nothing: a tenth of it stays.
-  assert.equal(round(timeLeft(plan, [], START, at(30)).minutes), round(ALL - OVERVIEW + 0.65));
+  assert.equal(round(timeLeft(plan, [], 30).minutes), round(ALL - OVERVIEW + 0.65));
 });
 
 test('the writers take the longer of their longest chain and all their work over 16 places; steps that run at the same time count once', () => {
@@ -52,17 +50,17 @@ test('the time left of a plan half done at the expected pace is the expected tim
   // The overview, both areas and all notes saved, the last save at the minute that the plan expects: the writers have done 108 of their 306 minutes.
   const doneAt = OVERVIEW + WRITERS * 108 / 306;
   const onTime: SaveTime[] = [['o', OVERVIEW], ['a', 9], ['a', 10], ['n', 14, 30], ['n', doneAt, 30]];
-  const half = timeLeft(plan, onTime, START, at(doneAt));
+  const half = timeLeft(plan, onTime, doneAt);
   assert.equal(round(half.minutes), round(ALL - doneAt));
   assert.ok(Math.abs(half.share - doneAt / ALL) < 0.001, String(half.share));
   // The same work took twice as long: the pace counts by the share done, so the time left grows, but less than double.
   const slow: SaveTime[] = onTime.map(([kind, minute, files]) => [kind, minute * 2, files] as SaveTime);
-  const late = timeLeft(plan, slow, START, at(doneAt * 2));
+  const late = timeLeft(plan, slow, doneAt * 2);
   assert.ok(late.minutes > half.minutes * 1.05 && late.minutes < half.minutes * 1.5, `${late.minutes} against ${half.minutes}`);
   // The bar moves by the expected work done and the time that the stage of now has run: for the same work it is never behind.
   assert.ok(late.share >= half.share - 0.001, `${late.share} against ${half.share}`);
   // Early in a run the pace stays near 1: the overview alone took twice its time.
-  const early = timeLeft(plan, [['o', 13]], START, at(13));
+  const early = timeLeft(plan, [['o', 13]], 13);
   assert.ok(early.minutes < (ALL - OVERVIEW) * 1.15, String(early.minutes)); // the overview is 13% of the work: the pace grows by that share of its slowness
 });
 
@@ -75,7 +73,7 @@ test('the fold writers are a stage of their own before the fit round, and each f
 
 test('the work before a plan counts in the bar; a plan made after the overview starts where the old one ended', () => {
   const after: MapPlan = { ...plan, at: OVERVIEW, done: OVERVIEW, overview: 0 };
-  const result = timeLeft(after, [['o', OVERVIEW]], START, at(OVERVIEW));
+  const result = timeLeft(after, [['o', OVERVIEW]], OVERVIEW);
   assert.equal(round(result.minutes), round(ALL - OVERVIEW));
   assert.ok(Math.abs(result.share - OVERVIEW / ALL) < 0.001);
 });

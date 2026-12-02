@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { headCommit, repoId } from '../shared/git';
 import { findInMap, notesNow } from '../shared/map-read';
-import { areaWork, goOnRun, homeRun, mapRunLine, mapRunState, QUIET_MS, runTimeLeft, withEnd, withSave, type MapRun } from '../shared/map-run';
+import { areaWork, goOnRun, homeRun, mapRunLine, mapRunState, QUIET_MS, runTimeLeft, withEnd, withLastLine, withSave, workedMinutes, type MapRun } from '../shared/map-run';
 import { timeLeft, type MapPlan } from '../shared/map-estimate';
 import { markGroups } from '../shared/marks';
 import { noteGroups, processGroups } from '../shared/note-groups';
@@ -141,16 +141,31 @@ test('an open record with no save for 30 minutes counts as stopped; a run that w
   assert.deepEqual([after.startedAt, after.whole, after.parts, after.agent?.session], [new Date(later(40)).toISOString(), true, { ofAreas: 8, noteFiles: 3 }, 'another-session']);
 });
 
-test('"Continue" keeps the record of the run that stopped: what it saved, its plan and its times, its start moved by the time that it stood still, and the next save adds to it', () => {
+test('the clock of a run stops while it stands still: a session that writes no line for 3 minutes waits for an answer or was stopped, and "Continue" goes on with the same record', () => {
   const plan = { at: 0, done: 0, lines: 20_000, overview: 0, areas: 0, notes: 4, noteFiles: 20, noteLines: 1600, longest: 500, processes: 3, services: 10, again: 1, fit: 1 };
-  let stopped: MapRun = { ...withSave(homeRun('claude-code', AT, SESSION), { overview: true }, undefined, 8, AT), plan };
-  stopped = withEnd(withSave(stopped, { noteFiles: 5 }, undefined, 8, new Date(later(10)).toISOString()), new Date(later(12)).toISOString(), true)!;
+  const run: MapRun = { ...withSave(homeRun('claude-code', AT, SESSION), { overview: true }, undefined, 8, AT), plan };
+  // Its last line is at minute 5; at minute 8 it stands still from there, and its clock and its time left stay at minute 5.
+  assert.equal(withLastLine(run, later(5), later(7)), undefined);
+  const still = withLastLine(run, later(5), later(8))!;
+  assert.equal(still.stillSince, new Date(later(5)).toISOString());
+  assert.equal(workedMinutes(still, later(50)), 5);
+  assert.deepEqual(runTimeLeft(still, later(50)), runTimeLeft(run, later(5)));
+  // It writes again at minute 50: the 45 minutes left out, and the next save is at minute 10 of its clock.
+  const again = withLastLine(still, later(50), later(50))!;
+  assert.deepEqual([again.stillSince, again.stood, workedMinutes(again, later(55))], [undefined, 45 * 60_000, 10]);
+  assert.equal(withSave(again, { noteFiles: 3 }, undefined, 8, new Date(later(55)).toISOString()).saves?.at(-1)?.[1], 10);
+  // A save that comes while it stands still, past the quiet time, goes on with the same record.
+  const saved = withSave(still, { noteFiles: 3 }, undefined, 8, new Date(later(50)).toISOString());
+  assert.deepEqual([saved.parts.overview, saved.stillSince, saved.saves?.at(-1)?.[1]], [true, undefined, 5]);
+
+  // "Continue" an hour after the last save of a run that stopped: the same record, with what it saved, its plan and its times; the hour is left out.
+  const stopped = withEnd(withSave(run, { noteFiles: 5 }, undefined, 8, new Date(later(10)).toISOString()), new Date(later(12)).toISOString(), true)!;
   const at = new Date(later(70)).toISOString();
-  const run = goOnRun(stopped, 'claude-code', at, SESSION);
-  assert.deepEqual([run.startedAt, run.savedAt, run.endedAt, run.stopped, run.parts, run.plan, run.saves], [new Date(later(60)).toISOString(), at, undefined, undefined, stopped.parts, plan, stopped.saves]);
-  assert.equal(mapRunState(run, later(71)), 'writing');
-  const next = withSave(run, { noteFiles: 3 }, undefined, 8, new Date(later(75)).toISOString());
-  assert.deepEqual([next.startedAt, next.parts.noteFiles, next.parts.overview, next.saves?.length], [run.startedAt, 8, true, 3]);
+  const goneOn = goOnRun(stopped, 'claude-code', at, SESSION);
+  assert.deepEqual([goneOn.startedAt, goneOn.savedAt, goneOn.endedAt, goneOn.stopped, goneOn.parts, goneOn.plan, goneOn.saves, goneOn.stood], [AT, at, undefined, undefined, stopped.parts, plan, stopped.saves, 60 * 60_000]);
+  assert.equal(mapRunState(goneOn, later(71)), 'writing');
+  const next = withSave(goneOn, { noteFiles: 3 }, undefined, 8, new Date(later(75)).toISOString());
+  assert.deepEqual([next.parts.noteFiles, next.parts.overview, next.saves?.at(-1)?.[1]], [8, true, 15]);
 });
 
 test('the minutes left show from the start, before any writer saves, also for a plan with no notes to write', () => {
@@ -206,12 +221,12 @@ test('the line of a run of the whole map with a plan has the share of its bar an
   const plan: MapPlan = { at: 0, done: 0, lines: 5000, overview: 1, areas: 2, notes: 20, noteFiles: 60, noteLines: 5000, processes: 6, services: 6, again: 1, fit: 1 };
   const run: MapRun = { ...homeRun('claude-code', AT), plan };
   const first = mapRunLine(run, { now: later(0) })?.time;
-  assert.deepEqual(first, timeLeft(plan, [], Date.parse(AT), later(0)));
+  assert.deepEqual(first, timeLeft(plan, [], 0));
   assert.ok(first.minutes > 0);
   const bigger = mapRunLine({ ...run, plan: { ...plan, noteLines: 20000, longest: 2000 } }, { now: later(0) })?.time;
   assert.ok(bigger!.minutes! > first.minutes!);
   const early = mapRunLine({ ...run, saves: [['o', 5]], savedAt: new Date(later(5)).toISOString() }, { now: later(6) })?.time;
-  assert.deepEqual(early, timeLeft(plan, [['o', 5]], Date.parse(AT), later(6)));
+  assert.deepEqual(early, timeLeft(plan, [['o', 5]], 6));
   assert.ok(early.share > 0 && early.share < 1);
   const measured = mapRunLine({ ...run, saves: [['o', 5], ['n', 6, 3]], savedAt: new Date(later(6)).toISOString() }, { now: later(7) })?.time;
   assert.ok(measured?.minutes !== undefined && measured.minutes > 0 && measured.share > early.share);
@@ -224,7 +239,7 @@ test('after a stop the line of a run of the whole map with a plan keeps the shar
   const stopped = mapRunLine(withEnd(run, new Date(later(40)).toISOString(), true), { now: later(41) });
   assert.equal(stopped?.state, 'stopped');
   assert.equal(stopped?.time, undefined);
-  assert.equal(stopped?.share, timeLeft(plan, run.saves!, Date.parse(AT), later(9)).share);
+  assert.equal(stopped?.share, timeLeft(plan, run.saves!, 9).share);
   assert.ok(stopped.share! > 0 && stopped.share! < 1);
   assert.equal(mapRunLine(withEnd({ ...run, plan: undefined }, new Date(later(40)).toISOString(), true))?.share, undefined);
 });

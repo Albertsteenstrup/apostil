@@ -58,6 +58,15 @@ export function mapRunFiles(session: string, home: string): { transcript?: strin
   return transcript ? { transcript, writers: join(transcript.slice(0, -'.jsonl'.length), 'subagents') } : {};
 }
 
+/** The time of the last line that the session or one of its writers wrote, from the times of their files; undefined before its transcript is there. */
+export function lastLineOf(session: string, home: string): number | undefined {
+  const { transcript, writers } = mapRunFiles(session, home);
+  let names: string[] = [];
+  try { names = readdirSync(writers ?? '').map((name) => join(writers!, name)); } catch { /* no writer yet */ }
+  const times = [transcript ?? '', ...names].map((path) => statSync(path, { throwIfNoEntry: false })?.mtimeMs ?? 0);
+  return Math.max(...times) || undefined;
+}
+
 function lineOf(text: string): Line | undefined {
   let record;
   try { record = JSON.parse(text); } catch { return undefined; } // the last line can be half written

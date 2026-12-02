@@ -113,15 +113,14 @@ export const expectedOf = (plan: MapPlan): number => stagesOf(plan, []).reduce((
 export interface TimeLeft { minutes: number; share: number }
 
 /**
- * The time left of a run at `now`: the expected time of the work left, multiplied by the pace of this run.
+ * The time left of a run at `minute` of its clock (workedMinutes): the expected time of the work left, multiplied by the pace of this run.
  * - The stage of now is the first stage that is not done. It counts the time that it has already run: its time left is the smaller of its share left and
  *   its time less what it ran, and never less than a tenth of it, so a slow writer does not bring it to nothing.
  * - The pace is the time that the done work took, divided by its expected time. While little is done, it stays near 1; it counts more as more is done.
  * - The bar is the expected time of the work done out of the expected time of all work, so it moves at an even pace.
  * `minutes` is not rounded; shownTime() rounds it.
  */
-export function timeLeft(plan: MapPlan, saves: SaveTime[], startedAt: number, now: number): TimeLeft {
-  const minute = (now - startedAt) / 60_000;
+export function timeLeft(plan: MapPlan, saves: SaveTime[], minute: number): TimeLeft {
   const stages = stagesOf(plan, saves);
   const done = plan.done + doneOf(plan, saves);
   const all = plan.done + expectedOf(plan);

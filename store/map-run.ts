@@ -6,7 +6,7 @@ import type { Diagram } from '../shared/change-file';
 import { headCommit, lineCount, repoFiles, repoId } from '../shared/git';
 import { areasOfSize, doneOf, topAreasOfSize, WAVE_MINUTES, type MapPlan } from '../shared/map-estimate';
 import { mapFit } from '../shared/map-fit';
-import { withEnd, withSave, type MapRun, type MapSave } from '../shared/map-run';
+import { withEnd, withSave, workedMinutes, type MapRun, type MapSave } from '../shared/map-run';
 import { lineFor, readScope } from '../shared/map-scope';
 import { markGroups, setsOf } from '../shared/marks';
 import { areasWaitingForNotes, codeFiles, noteGroups, processGroups } from '../shared/note-groups';
@@ -75,7 +75,7 @@ export function workPlan(store: Store, folder: string, run: MapRun, overviewNow 
   const map = stored?.map;
   const { files } = codeFiles(folder);
   const lines = files.reduce((sum, file) => sum + lineCount(file.text), 0);
-  const at = Math.round((now.getTime() - Date.parse(run.startedAt)) / 6_000) / 10;
+  const at = Math.round(workedMinutes(run, now.getTime()) * 10) / 10;
   const old = run.plan;
   const overview = map?.diagrams.some((diagram) => !diagram.parent) ? 0 : 1;
   const areasLeft = old ? Math.max(0, old.areas - (run.saves ?? []).filter(([kind, when]) => kind === 'a' && when > old.at).length) : 0;

@@ -24,7 +24,7 @@ export interface MapRunParts {
 
 export interface MapRun {
   startedAt: string;
-  savedAt?: string; // the last save of a writer
+  savedAt?: string; // the last save of a writer, or the time that the run moved again after it stood still
   endedAt?: string;
   stopped?: true; // it ended with work left: the run of Home ended with a problem or with no map
   whole?: true; // it writes the whole map: Home started it, it saved the overview, or it goes on after a run that stopped
@@ -33,7 +33,9 @@ export interface MapRun {
   agent?: AgentSession; // the session that writes the map
   parts: MapRunParts;
   plan?: MapPlan; // the plan of the work: made when the run starts, again when the overview is saved and when the last notes are saved
-  saves?: SaveTime[]; // the time of each save of a writer, so that the pace of the run can be measured; at most MOST_SAVES
+  saves?: SaveTime[]; // the minute of each save of a writer on the clock of the run (workedMinutes), so that the pace of the run can be measured; at most MOST_SAVES
+  stood?: number; // the milliseconds that the run stood still: it waited for an answer, was stopped by a person, or stopped before "Continue"
+  stillSince?: string; // it stands still now, since its last line: its clock stops
 }
 
 /** The record keeps the times of at most this many saves. */
@@ -60,15 +62,35 @@ export function mapRunState(run: MapRun, now = Date.now(), alive = false): 'writ
 export const homeRun = (app: string, at: string, session?: string): MapRun =>
   ({ startedAt: at, whole: true, home: true, ...(session ? { terminal: true as const } : {}), agent: { app, ...(session ? { session } : {}) }, parts: {} });
 
+/** A session that writes no line for this long stands still: it waits for an answer, or a person stopped it. */
+export const STILL_MS = 3 * 60_000;
+
+/** The clock of a run: the minutes that it worked up to `now`, without the time that it stood still. It does not move while the run stands still. */
+export const workedMinutes = (run: MapRun, now: number): number =>
+  (Math.min(now, run.stillSince ? Date.parse(run.stillSince) : now) - Date.parse(run.startedAt) - (run.stood ?? 0)) / 60_000;
+
+/** The record of a run that works again at `at`: the time that it stood still adds to `stood`, and its quiet time starts again. */
+function movesAgain(run: MapRun, at: number): MapRun {
+  const { stillSince, ...rest } = run;
+  return stillSince ? { ...rest, savedAt: new Date(at).toISOString(), stood: (run.stood ?? 0) + Math.max(0, at - Date.parse(stillSince)) } : run;
+}
+
 /**
- * The record of a run of Home that goes on with the map of a run that stopped: it keeps what that run saved, its times and its plan, so Home shows one
- * run that goes on, not a new one. Its start moves by the time that the run stood still, so the pace counts only the time that writers worked, and
- * `savedAt` is now, so the record is open until the quiet time passes with no save.
+ * The record after a look at the last line of its session at `now`: it stands still from that line, or works again. A save, or the press that started
+ * the run, counts as a line too. Undefined when nothing changed.
  */
+export function withLastLine(run: MapRun | undefined, lastLine: number, now = Date.now()): MapRun | undefined {
+  if (!run || run.endedAt) return undefined;
+  const last = Math.max(lastLine, Date.parse(run.savedAt ?? run.startedAt));
+  const still = now - last >= STILL_MS;
+  if (still === !!run.stillSince) return undefined;
+  return still ? { ...run, stillSince: new Date(last).toISOString() } : movesAgain(run, last);
+}
+
+/** The record of a run of Home that goes on with the map of a run that stopped ("Continue"): the same run, which stood still from its last save. */
 export function goOnRun(stopped: MapRun, app: string, at: string, session?: string): MapRun {
-  const stood = Date.parse(at) - Date.parse(stopped.savedAt ?? stopped.startedAt);
-  const startedAt = new Date(Date.parse(stopped.startedAt) + stood).toISOString();
-  return { ...homeRun(app, at, session), startedAt, savedAt: at, parts: stopped.parts, ...(stopped.plan ? { plan: stopped.plan } : {}), ...(stopped.saves ? { saves: stopped.saves } : {}) };
+  const { endedAt: _ended, stopped: _stopped, ...kept } = movesAgain({ ...stopped, stillSince: stopped.stillSince ?? stopped.savedAt ?? stopped.startedAt }, Date.parse(at));
+  return { ...kept, ...homeRun(app, at, session), startedAt: stopped.startedAt, parts: stopped.parts };
 }
 
 /**
@@ -76,7 +98,7 @@ export function goOnRun(stopped: MapRun, app: string, at: string, session?: stri
  * save; a run of Home keeps its app and takes only the id of the session.
  */
 export function withSave(run: MapRun | undefined, save: MapSave, agent: AgentSession | undefined, ofAreas: number | undefined, at: string): MapRun {
-  const open = run && mapRunState(run, Date.parse(at)) === 'writing' ? run : undefined;
+  const open = run && !run.endedAt && (run.stillSince || mapRunState(run, Date.parse(at)) === 'writing') ? movesAgain(run, Date.parse(at)) : undefined; // a run that stood still moves again
   const after = run && !open && mapRunState(run, Date.parse(at)) === 'stopped'; // it goes on with the map of a run that stopped
   const parts: MapRunParts = { ...open?.parts, ...(ofAreas ? { ofAreas } : {}) };
   if ('overview' in save) parts.overview = true;
@@ -88,11 +110,11 @@ export function withSave(run: MapRun | undefined, save: MapSave, agent: AgentSes
   const session = agent?.session ?? open?.agent?.session;
   const by = open?.home ? { app: open.agent?.app ?? agent?.app ?? '', ...(session ? { session } : {}) } : agent?.session ? agent : open?.agent ?? agent;
   const startedAt = open?.startedAt ?? at;
-  const minute = Math.round((Date.parse(at) - Date.parse(startedAt)) / 6_000) / 10; // in tenths of a minute
+  const minute = open ? Math.round(workedMinutes(open, Date.parse(at)) * 10) / 10 : 0; // in tenths of a minute
   const time: SaveTime = 'noteFiles' in save ? ['n', minute, save.noteFiles] : [kindOf(save), minute];
   return {
     startedAt, savedAt: at, ...(open?.whole || after || parts.overview ? { whole: true as const } : {}), ...(open?.home ? { home: true as const } : {}), ...(open?.terminal ? { terminal: true as const } : {}),
-    ...(by ? { agent: by } : {}), parts, ...(open?.plan ? { plan: open.plan } : {}), saves: [...(open?.saves ?? []), time].slice(-MOST_SAVES),
+    ...(by ? { agent: by } : {}), parts, ...(open?.plan ? { plan: open.plan } : {}), ...(open?.stood ? { stood: open.stood } : {}), saves: [...(open?.saves ?? []), time].slice(-MOST_SAVES),
   };
 }
 
@@ -105,12 +127,12 @@ export type RunTime = Pick<TimeLeft, 'share'> & Partial<Pick<TimeLeft, 'minutes'
  */
 export function runTimeLeft(run: MapRun, now = Date.now()): RunTime | undefined {
   if (!run.plan || !run.whole || run.endedAt) return undefined;
-  return timeLeft(run.plan, run.saves ?? [], Date.parse(run.startedAt), now);
+  return timeLeft(run.plan, run.saves ?? [], workedMinutes(run, now));
 }
 
 /** The share of the work of a stopped run of the whole map with a plan, up to its last save; undefined for any other. */
 export const stoppedShare = (run: MapRun): number | undefined =>
-  (run.plan && run.whole ? timeLeft(run.plan, run.saves ?? [], Date.parse(run.startedAt), Date.parse(run.savedAt ?? run.startedAt)).share : undefined);
+  (run.plan && run.whole ? timeLeft(run.plan, run.saves ?? [], workedMinutes(run, Date.parse(run.savedAt ?? run.startedAt))).share : undefined);
 
 /** The record of a run of Home with the session that the run reports on its output. Any other record stays as it is. */
 export const withSession = (run: MapRun | undefined, session: string): MapRun | undefined =>
