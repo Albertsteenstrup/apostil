@@ -114,6 +114,8 @@ try {
 
   // The branch name at the end of the line opens the menu of the branches; the arrow keys move in it, and Enter opens a branch.
   const crumbName = page.locator('#crumb b[data-branches]');
+  const diffShown = () => page.evaluate(() => { const diff = document.getElementById('branchDiff'); return !diff.hidden && getComputedStyle(diff).visibility === 'visible' && diff.textContent; });
+  const diffBefore = await diffShown();
   const named = await page.evaluate(() => ({ pick: !document.getElementById('branchPick').hidden, name: document.querySelector('#crumb b[data-branches]')?.textContent, branch: App.page.branch }));
   await crumbName.click();
   await page.waitForFunction(() => document.querySelectorAll('.brmenu .brow').length === 3, null, { timeout: 3000 }).catch(() => {});
@@ -125,11 +127,16 @@ try {
       under: !!box && Math.abs(box.top - name.bottom - 6) < 1 && box.right <= innerWidth, expanded: document.querySelector('#crumb b[data-branches]').getAttribute('aria-expanded'),
     };
   });
+  const diffWhileOpen = await diffShown();
   await takePicture(page, '77-the-menu-of-the-branches.png');
   await page.keyboard.press('ArrowDown');
   await page.keyboard.press('Enter');
   const picked = await page.evaluate(() => ({ sent: window.apostilSent.at(-1), open: !!document.querySelector('.brmenu') }));
+  const diffAfter = await diffShown();
   const firstRow = /checked out.*described.*\+[\d,]+ −[\d,]+ · [\d,]+ files · now$/.test(branchMenu.rows[0] ?? '');
+  check('under the branch name a line says that it is a branch, with its counts against its base; it hides while the menu is open and comes back when it closes',
+    /^⎇ Branch · \+[\d,]+ −[\d,]+ · [\d,]+ files against its base$/.test(diffBefore || '') && diffWhileOpen === false && diffAfter === diffBefore,
+    JSON.stringify({ diffBefore, diffWhileOpen, diffAfter }));
   check('the branch name at the end of the line opens the menu of the branches under it, with the open branch checked and focused, and its counts; Down and Enter open the next branch and close the menu',
     !named.pick && named.name === named.branch && branchMenu.rows.length === 3 && firstRow && branchMenu.focused === branchMenu.on && branchMenu.under && branchMenu.expanded === 'true'
       && picked.sent?.type === 'openBranch' && picked.sent.branch === 'made-up/follow-up' && !picked.open,
@@ -151,10 +158,10 @@ try {
     App.state.view = 'diagram';
     await App.render();
     const pick = document.getElementById('branchPick');
-    return { otherLine, pick: !pick.hidden && pick.textContent, onCrumb: !!document.querySelector('#crumb [data-branches]') };
+    return { otherLine, pick: !pick.hidden && pick.textContent, diff: !document.getElementById('branchDiff').hidden, onCrumb: !!document.querySelector('#crumb [data-branches]') };
   });
   check('another branch, read from its commits, says to check it out to describe it, and a change has its branch name after the line, which opens the same menu',
-    other.otherLine === 'This branch is read from its commits. Check it out to have an agent describe it.' && other.pick === `⎇ ${await page.evaluate(() => APOSTIL_EXAMPLE.page.branch)}` && !other.onCrumb,
+    other.otherLine === 'This branch is read from its commits. Check it out to have an agent describe it.' && other.pick === `⎇ ${await page.evaluate(() => APOSTIL_EXAMPLE.page.branch)}` && !other.onCrumb && !other.diff,
     JSON.stringify(other));
   await page.close();
 } catch (error) {

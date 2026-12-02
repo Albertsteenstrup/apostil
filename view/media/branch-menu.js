@@ -13,6 +13,7 @@ const BranchMenu = (() => {
     if (!menu) return;
     menu.remove();
     menu = null;
+    document.body.classList.remove('brmenu-open');
     const button = buttonOf();
     button?.setAttribute('aria-expanded', 'false');
     if (focusBack) button?.focus();
@@ -31,6 +32,7 @@ const BranchMenu = (() => {
     own.style.top = `${box.bottom + 6}px`;
     document.body.append(own);
     menu = own;
+    document.body.classList.add('brmenu-open');
     button.setAttribute('aria-expanded', 'true');
     const rows = (await askAgain('branches')) ?? [];
     if (menu !== own) return;

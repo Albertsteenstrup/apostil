@@ -6,9 +6,9 @@ import * as vscode from 'vscode';
 import { keptOnMap, withKept } from '../shared/comment-lines';
 import type { Target } from '../shared/look';
 import { shownTime, type ShownTime } from '../shared/map-estimate';
-import { goOnRun, homeRun, mapRunState, QUIET_MS, runTimeLeft, withEnd, withSession, type MapRun, type RunTime } from '../shared/map-run';
+import { goOnRun, homeRun, mapRunState, QUIET_MS, runTimeLeft, withEnd, withLastLine, withSession, type MapRun, type RunTime } from '../shared/map-run';
 import { homePlan, mapWorkLeft } from '../store/map-run';
-import { mapRunChart, mapRunFiles, type MapRunChart } from '../shared/map-run-chart';
+import { lastLineOf, mapRunChart, mapRunFiles, type MapRunChart } from '../shared/map-run-chart';
 import { agentHome, teamFrom, type Team } from '../shared/models';
 import type { Store } from '../shared/store';
 import { resumeCommand } from '../shared/agents';
@@ -316,7 +316,7 @@ export class HomePages {
     const repo = repoIdOrNone(folder);
     const record = (change: Parameters<Store['changeMapRun']>[1]): void => { if (repo) this.store.changeMapRun(repo, change); };
     const stopped = repo ? this.store.mapRun(repo) : undefined;
-    const goOn = repo && stopped ? goOnWith(this.store, repo, stopped, app) : undefined;
+    const goOn = stopped && goOnWith(this.store, repo!, stopped, app);
     const ended = (problem?: string, facts?: RunFacts): void => {
       this.writing = undefined;
       const id = repoIdOrNone(folder);
@@ -338,7 +338,7 @@ export class HomePages {
     this.writing = app;
     // The plan of the work is saved with the record at once: the code files and their lines, the notes groups, and the steps that are expected.
     const at = new Date().toISOString();
-    record(() => homePlan(this.store, folder, goOn && stopped ? goOnRun(stopped, app, at, session) : homeRun(app, at, session)));
+    record(() => homePlan(this.store, folder, goOn ? goOnRun(stopped!, app, at, session) : homeRun(app, at, session)));
     this.reload();
   }
 
@@ -381,6 +381,7 @@ export class HomePages {
   }
 
   private homeMessage(): unknown {
+    this.lookStill();
     // A picture or a film of the look is loaded from Apostil's store by its webview address.
     const webview = this.home?.panel.webview;
     const data = homeData(this.store, this.openFolder(), this.apps, (file) => (webview ? webview.asWebviewUri(vscode.Uri.file(file)).toString() : file), this.writing, connectedApps(this.apps, this.openFolder()));
@@ -437,9 +438,18 @@ export class HomePages {
     return { minutes: next.minutes, share };
   }
 
+  /** The session of the map run wrote no line for a while: it waits for an answer or a person stopped it, so its clock stops until it writes again (withLastLine). */
+  private lookStill(): void {
+    const repo = repoIdOrNone(this.openFolder());
+    const session = repo && this.store.mapRun(repo)?.agent?.session;
+    const lastLine = session ? lastLineOf(session, agentHome()) : undefined;
+    if (repo && lastLine) this.store.changeMapRun(repo, (run) => withLastLine(run, lastLine));
+  }
+
   /** Every 30 seconds while a run writes: the time left, computed again, to Home; when the run has none any more, the timer stops. */
   private tick(): void {
     this.runChanged();
+    this.lookStill();
     const repo = repoIdOrNone(this.openFolder());
     const run = repo ? this.store.mapRun(repo) : undefined;
     const time = run && runTimeLeft(run);

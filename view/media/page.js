@@ -231,6 +231,10 @@ const App = {
     const pick = document.getElementById('branchPick');
     pick.hidden = !picks || onCrumb;
     pick.textContent = `⎇ ${page.branch}`;
+    const diff = document.getElementById('branchDiff');
+    diff.hidden = !onCrumb;
+    const sum = (key) => page.files.reduce((total, file) => total + (file[key] ?? 0), 0);
+    diff.innerHTML = onCrumb ? `⎇ Branch · ${countsHtml({ added: sum('added'), removed: sum('removed') }) || 'no lines'} · ${plural(page.files.length, 'file')} against its base` : '';
     document.getElementById('summary').innerHTML = this.tab ? '' : page.pullOnly ? pullOnlyLineHtml() : page.branchOnly ? branchLineHtml() : summaryHtml();
     focus = null; // a new drawing starts with no focus on a node (diagram-stage.js)
     endFocusLine();
