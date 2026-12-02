@@ -6,13 +6,13 @@ import * as vscode from 'vscode';
 import { keptOnMap, withKept } from '../shared/comment-lines';
 import type { Target } from '../shared/look';
 import { shownTime, type ShownTime } from '../shared/map-estimate';
-import { homeRun, QUIET_MS, runTimeLeft, withEnd, withSession, type RunTime } from '../shared/map-run';
+import { goOnRun, homeRun, mapRunState, QUIET_MS, runTimeLeft, withEnd, withSession, type MapRun, type RunTime } from '../shared/map-run';
 import { homePlan, mapWorkLeft } from '../store/map-run';
 import { mapRunChart, mapRunFiles, type MapRunChart } from '../shared/map-run-chart';
 import { agentHome, teamFrom, type Team } from '../shared/models';
 import type { Store } from '../shared/store';
 import { resumeCommand } from '../shared/agents';
-import { MAP_DRAFT, mapRunCommand, startMapRun, type RunFacts } from './agent-run';
+import { MAP_DRAFT, mapRunCommand, startMapRun, type GoOn, type RunFacts } from './agent-run';
 import { runInTerminal } from './run-terminal';
 import { agentsNeedSetup, runNextStep } from './change-list';
 import { apostilOnPath, appName, commentRuns, runModels, showRunProblem } from './run-settings';
@@ -298,9 +298,10 @@ export class HomePages {
    * Claude Code works in a terminal of VS Code beside Home, which a person can watch and answer (mapInTerminal); any other app in a run with no window.
    * The record of the map run starts at once, takes the session, and ends with the run: as a stop when it failed, saved no map, or left work in the
    * map (the press then goes on with it).
+   * After a run that stopped with a saved map, any press goes on with that map (goOnWith): the same record, and a prompt that keeps the map.
    * `chosen`: the lead and the effort that the control after the press sent; else, as for the question of a new repo, the default of teamOf().
    */
-  writeMap(app: string, describe = false, chosen?: unknown, resume?: string): void {
+  writeMap(app: string, describe = false, chosen?: unknown): void {
     const folder = this.openFolder();
     if (!folder || this.writing) return;
     const team = teamFrom(app, chosen);
@@ -314,6 +315,8 @@ export class HomePages {
     const instead = other ? { app: other, start: () => this.writeMap(other, describe) } : undefined;
     const repo = repoIdOrNone(folder);
     const record = (change: Parameters<Store['changeMapRun']>[1]): void => { if (repo) this.store.changeMapRun(repo, change); };
+    const stopped = repo ? this.store.mapRun(repo) : undefined;
+    const goOn = repo && stopped ? goOnWith(this.store, repo, stopped, app) : undefined;
     const ended = (problem?: string, facts?: RunFacts): void => {
       this.writing = undefined;
       const id = repoIdOrNone(folder);
@@ -329,12 +332,13 @@ export class HomePages {
       this.reload();
     };
     const found = (session: string): void => { record((run) => withSession(run, session)); this.reload(); };
-    const session = app === 'claude-code' ? this.mapInTerminal(folder, describe, team, ended, resume) : resume;
-    const started = app === 'claude-code' ? !!session : startMapRun(app, folder, ended, runModels(), describe, found, team, resume);
+    const session = app === 'claude-code' ? this.mapInTerminal(folder, describe, team, ended, goOn) : goOn?.session;
+    const started = app === 'claude-code' ? !!session : startMapRun(app, folder, ended, runModels(), describe, found, team, goOn);
     if (!started) return void vscode.window.showWarningMessage(`A new session of ${app} cannot be started from here.`);
     this.writing = app;
     // The plan of the work is saved with the record at once: the code files and their lines, the notes groups, and the steps that are expected.
-    record(() => homePlan(this.store, folder, homeRun(app, new Date().toISOString(), session)));
+    const at = new Date().toISOString();
+    record(() => homePlan(this.store, folder, goOn && stopped ? goOnRun(stopped, app, at, session) : homeRun(app, at, session)));
     this.reload();
   }
 
@@ -342,8 +346,8 @@ export class HomePages {
    * Starts Claude Code in a terminal of VS Code that writes the map: the prompt is its first message, and the terminal shows beside Home, which keeps the
    * focus. The run ends when the terminal closes. Returns the id of the session, or undefined when Claude Code cannot be started from here.
    */
-  private mapInTerminal(folder: string, describe: boolean, team: Team, ended: (problem?: string) => void, resume?: string): string | undefined {
-    const run = mapRunCommand('claude-code', folder, runModels(), describe, team, true, resume);
+  private mapInTerminal(folder: string, describe: boolean, team: Team, ended: (problem?: string) => void, goOn?: GoOn): string | undefined {
+    const run = mapRunCommand('claude-code', folder, runModels(), describe, team, true, goOn);
     if (!run?.session) return undefined;
     const terminal = runInTerminal(run.command, folder, 'Apostil map', run.session, (code) => {
       this.mapTerminal = undefined;
@@ -358,7 +362,7 @@ export class HomePages {
 
   /**
    * "Continue" after a map run stopped: the same session when its app is connected and can continue it, else a new session of that app, else the app
-   * that the press of Home starts. The record goes on with the map of the run that stopped (withSave).
+   * that the press of Home starts. writeMap goes on with the map of the run that stopped.
    */
   continueMap(): void {
     const folder = this.openFolder();
@@ -366,8 +370,7 @@ export class HomePages {
     const agent = repo ? this.store.mapRun(repo)?.agent : undefined;
     const app = agent && this.apps.includes(agent.app) ? agent.app : this.homeShown?.mapApp ?? this.apps[0];
     if (!app) return void this.pickApp();
-    const resume = agent?.app === app && agent.session && resumeCommand(agent, '') ? agent.session : undefined;
-    this.writeMap(app, false, undefined, resume);
+    this.writeMap(app);
   }
 
   /** "Another app": VS Code's quick pick with the other installed apps; a pick starts the map with that app at once, so it is the app used last. */
@@ -590,4 +593,14 @@ export class HomePages {
         break;
     }
   }
+}
+
+/**
+ * How a new run goes on after the run of `run` stopped with a saved map: in the same session when it is of the same app and that app can continue it,
+ * else in a new session. Undefined when the run did not stop or saved no map: the new run writes the map from the start.
+ */
+function goOnWith(store: Store, repo: string, run: MapRun, app: string): GoOn | undefined {
+  if (mapRunState(run) !== 'stopped' || !store.getMap(repo)?.map.diagrams.some((diagram) => !diagram.parent)) return undefined;
+  const { agent } = run;
+  return agent?.app === app && agent.session && resumeCommand(agent, '') ? { session: agent.session } : {};
 }

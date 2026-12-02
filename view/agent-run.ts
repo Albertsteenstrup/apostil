@@ -217,6 +217,14 @@ export const MAP_DRAFT = '.apostil-map.json'; // the file that the writer saves 
 /** The words that start a run that describes the change of the branch after the map: the first words of its prompt. */
 export const DESCRIBE_AFTER_MAP = 'Then describe the change of this branch for Apostil, as the skill apostil-describe-change says: the branch has changed files that are not described.';
 
+/** A run that goes on with the saved map of a run that stopped; `session`: the session of that run, which goes on, when its app can continue it. */
+export interface GoOn { session?: string }
+
+/** The first words of a run that goes on with the saved map of a run that stopped ("Continue"): the lead keeps that map and does only the work left. */
+export const GO_ON_WITH_MAP = 'Go on with the map of this repo for Apostil Home, with the notes of its code files and its processes, as the skill apostil-map-repo says under "A big repo, and a run that stops": a map run stopped before its map was done. '
+  + 'Keep the saved map: skip Step 1, so never start the overview writer for a new top diagram and never write a new map file. Start an area writer of Step 2 only for an area of the top diagram that `apostil map` shows with no diagram of its own. '
+  + 'Then go on from Step 3 with the groups that `apostil note-groups`, `apostil process-groups` and `apostil mark-groups` list, and do the steps after them.';
+
 /**
  * What a new session gets when Home asks it to write the map: the files of the skill that the lead itself reads, so that it works where the skills are not installed:
  * the skill, the text rules, and the prompt of the look, which the lead writes itself. A writer prints its own prompt and example with `apostil prompt <kind>`.
@@ -224,11 +232,11 @@ export const DESCRIBE_AFTER_MAP = 'Then describe the change of this branch for A
  * With `describe`, the same session describes the change of the branch after the map, and gets that skill too. `team` names the models of the run in
  * plain words: the lead, and the model and effort of every writer (teamSentence in shared/models.ts).
  */
-export function mapPrompt(describe = false, team?: Team): string {
+export function mapPrompt(describe = false, team?: Team, goOn = false): string {
   const files = ['apostil-map-repo/SKILL.md', 'apostil-map-repo/look-writer-prompt.md', 'apostil-describe-change/text-rules.md', ...(describe ? ['apostil-describe-change/SKILL.md'] : [])];
   const models = team ? teamSentence(team, WRITER_AGENT) : '';
   return [
-    `Write the map of this repo for Apostil Home, with the notes of its code files and its processes, as the skill apostil-map-repo says. The owner started it from Home to map the whole repo, so he has already chosen all of it: ask him nothing, also when there are more than 80 notes groups, and never wait for an answer.${describe ? ` ${DESCRIBE_AFTER_MAP}` : ''}${models ? ` ${models}` : ''} The files of the skills follow. `
+    `${goOn ? GO_ON_WITH_MAP : 'Write the map of this repo for Apostil Home, with the notes of its code files and its processes, as the skill apostil-map-repo says.'} The owner started it from Home to map the whole repo, so he has already chosen all of it: ask him nothing, also when there are more than 80 notes groups, and never wait for an answer.${describe ? ` ${DESCRIBE_AFTER_MAP}` : ''}${models ? ` ${models}` : ''} The files of the skills follow. `
       + `The overview writer writes the map file as ${MAP_DRAFT} in the repo folder. An area writer writes its diagram file, a notes writer its notes file, a process writer its processes file, and a service or mark writer its marks file and its icon files, in the repo folder, as its prompt says.`,
     skillTexts(files),
   ].join('\n\n');
@@ -239,8 +247,8 @@ export function mapPrompt(describe = false, team?: Team): string {
  * the app cannot be started from here. `found` gets the session that the run reports on its output: Codex at its start, Claude Code with its result.
  * `team`: the lead and the writers of the run (teamOf in shared/models.ts: medium effort by default for lead and writers).
  */
-export function startMapRun(app: string, folder: string, ended: (problem?: string, facts?: RunFacts) => void, models: RunModels = {}, describe = false, found: (session: string) => void = () => {}, team: Team = teamOf(app), resume?: string): boolean {
-  const run = mapRunCommand(app, folder, models, describe, team, false, resume);
+export function startMapRun(app: string, folder: string, ended: (problem?: string, facts?: RunFacts) => void, models: RunModels = {}, describe = false, found: (session: string) => void = () => {}, team: Team = teamOf(app), goOn?: GoOn): boolean {
+  const run = mapRunCommand(app, folder, models, describe, team, false, goOn);
   if (!run) return false;
   spawnRun(run.command, folder, found, (problem, facts) => {
     rmSync(join(folder, MAP_DRAFT), { force: true });
@@ -252,12 +260,14 @@ export function startMapRun(app: string, folder: string, ended: (problem?: strin
 /**
  * The command of a new session that writes the map, and the id that a Claude Code session gets from here, so that Home names it from the start.
  * It draws diagrams and reads the repo; its lead and writers take the models and effort of the team. `inTerminal`: Claude Code in a terminal (Home).
- * `resume`: the id of a session that goes on with the map in place of a new one ("Continue" after a stop).
+ * `goOn`: the run goes on with the saved map of a run that stopped, in the session of that run when it names one, else in a new session.
  */
-export function mapRunCommand(app: string, folder: string, models: RunModels = {}, describe = false, team: Team = teamOf(app), inTerminal = false, resume?: string): { command: string[]; session?: string } | undefined {
+export function mapRunCommand(app: string, folder: string, models: RunModels = {}, describe = false, team: Team = teamOf(app), inTerminal = false, goOn?: GoOn): { command: string[]; session?: string } | undefined {
+  const resume = goOn?.session;
   const session = resume ?? (app === 'claude-code' ? randomUUID() : undefined);
   const options: RunOptions = { ...runOptions(folder, storeFolder(), models), diagrams: true, ...teamRun(team), ...(inTerminal ? { inTerminal } : {}) };
-  const command = resume ? resumeCommand({ app, session: resume }, mapPrompt(describe, team), options) : newRunCommand(app, mapPrompt(describe, team), { ...options, ...(session ? { sessionId: session } : {}) });
+  const prompt = mapPrompt(describe, team, !!goOn);
+  const command = resume ? resumeCommand({ app, session: resume }, prompt, options) : newRunCommand(app, prompt, { ...options, ...(session ? { sessionId: session } : {}) });
   return command && { command, ...(session ? { session } : {}) };
 }
 

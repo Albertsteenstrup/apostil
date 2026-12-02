@@ -10,7 +10,7 @@ import { headCommit, repoId } from '../shared/git';
 import { Store } from '../shared/store';
 import { makeTestRepo, tempFolder, testChangeFile } from '../shared/test-repo';
 import { WHOLE_LIMIT, changeMermaid, drillUpStyle, flowGraph, gridLinks, mapMermaid, nodePathDiffs, partMermaid } from '../shared/change-diagram';
-import { allowRule, deniedRules, DESCRIBE_AFTER_MAP, MAP_DRAFT, mapPrompt, mapRunCommand, problemFromErrors, runEnvironment, problemFromOutput, sessionFromOutput, startMapRun } from './agent-run';
+import { allowRule, deniedRules, DESCRIBE_AFTER_MAP, GO_ON_WITH_MAP, MAP_DRAFT, mapPrompt, mapRunCommand, problemFromErrors, runEnvironment, problemFromOutput, sessionFromOutput, startMapRun } from './agent-run';
 import { installCommand, isOwnLink, launcherScript, needsRefresh } from '../shared/install-command';
 import { listRows, reopenStaleRuns, sessionGroups, type ListRow } from './list-rows';
 import { number } from '../shared/diagram-change';
@@ -668,12 +668,16 @@ test('the copies of the page are the same as their sources: a count with a comma
 
 
 
-test('"Continue" after a map run stopped goes on in the same session: the map command resumes it with the map prompt and keeps its id, for Claude Code in a terminal and for Codex', () => {
+test('"Continue" after a map run stopped goes on with the saved map: the same session resumes with a prompt that keeps the map, for Claude Code in a terminal and for Codex, and a new session gets that prompt too', () => {
   const folder = '/made-up/repo';
-  const claude = mapRunCommand('claude-code', folder, {}, false, undefined, true, 'made-up-session')!;
+  const claude = mapRunCommand('claude-code', folder, {}, false, undefined, true, { session: 'made-up-session' })!;
   assert.deepEqual([claude.session, claude.command.slice(0, 3)], ['made-up-session', ['claude', '--resume', 'made-up-session']]);
-  assert.match(claude.command[3], /map/i);
-  const codex = mapRunCommand('codex', folder, {}, false, undefined, false, 'made-up-thread')!;
+  assert.ok(claude.command[3].startsWith(GO_ON_WITH_MAP));
+  const codex = mapRunCommand('codex', folder, {}, false, undefined, false, { session: 'made-up-thread' })!;
   assert.deepEqual([codex.session, codex.command.slice(0, 4)], ['made-up-thread', ['codex', 'exec', 'resume', 'made-up-thread']]);
-  assert.notEqual(mapRunCommand('claude-code', folder)!.session, undefined); // a new session gets a new id
+  // A session that cannot go on: a new one, with an id of its own, still keeps the saved map.
+  const fresh = mapRunCommand('claude-code', folder, {}, false, undefined, true, {})!;
+  assert.ok(fresh.session && fresh.session !== 'made-up-session' && fresh.command.some((word) => word.startsWith(GO_ON_WITH_MAP)));
+  assert.ok(!mapRunCommand('claude-code', folder)!.command.some((word) => word.startsWith(GO_ON_WITH_MAP))); // a first run writes the map from the start
+  assert.match(GO_ON_WITH_MAP, /skip Step 1/);
 });

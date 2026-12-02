@@ -61,6 +61,17 @@ export const homeRun = (app: string, at: string, session?: string): MapRun =>
   ({ startedAt: at, whole: true, home: true, ...(session ? { terminal: true as const } : {}), agent: { app, ...(session ? { session } : {}) }, parts: {} });
 
 /**
+ * The record of a run of Home that goes on with the map of a run that stopped: it keeps what that run saved, its times and its plan, so Home shows one
+ * run that goes on, not a new one. Its start moves by the time that the run stood still, so the pace counts only the time that writers worked, and
+ * `savedAt` is now, so the record is open until the quiet time passes with no save.
+ */
+export function goOnRun(stopped: MapRun, app: string, at: string, session?: string): MapRun {
+  const stood = Date.parse(at) - Date.parse(stopped.savedAt ?? stopped.startedAt);
+  const startedAt = new Date(Date.parse(stopped.startedAt) + stood).toISOString();
+  return { ...homeRun(app, at, session), startedAt, savedAt: at, parts: stopped.parts, ...(stopped.plan ? { plan: stopped.plan } : {}), ...(stopped.saves ? { saves: stopped.saves } : {}) };
+}
+
+/**
  * The record after a save of a writer. With no open record, the save starts one; else it adds its part. The record names the session of the newest
  * save; a run of Home keeps its app and takes only the id of the session.
  */
