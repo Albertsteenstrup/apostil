@@ -846,7 +846,7 @@ try {
       && crowded.rows > 16 && crowded.frame === fitted.frame + 4 * 9 && crowded.upDown && !crowded.across && heldTaller.frame === crowded.frame + 100 && fitAgain.frame === crowded.frame,
     JSON.stringify({ fitted, grown, crowded, heldTaller, fitAgain }));
 
-  // Comments on the map of Home: a node and an arrow hold one, as on the change page; "@" offers only new sessions; a row of the list after a level down lights its node.
+  // Comments on the map of Home: a node and an arrow hold one, as on the change page; a row of the list after a level down lights its node.
   await homeAt('');
   const homeAim = () => home.evaluate(() => [...new Set([...document.querySelectorAll('.aim')].map((el) => el.dataset.rk))]);
   const homeStick = async (spot) => {

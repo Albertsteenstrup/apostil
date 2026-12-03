@@ -126,3 +126,10 @@ test('no new timer: code waits for the thing it needs, not for a while', () => {
   }
   assert.deepEqual(wrong, [], TIMER_RULE);
 });
+
+test('every picker of a comment gets its sessions from sendToOf', () => {
+  // Home once gave its picker an empty list of sessions, so the Claude Code session that works in the open folder could not be chosen there.
+  const files = [...['shared', 'view'].flatMap((f) => sources(f)), ...sources('view/media', '.js')];
+  const wrong = files.filter((file) => /sessions: \[\]/.test(fs.readFileSync(path.join(ROOT, file), 'utf8')));
+  assert.deepEqual(wrong, [], 'A picker of a comment lists the known sessions of its folder: build its sendTo with sendToOf (shared/page-data.ts), never with sessions: [].');
+});

@@ -17,7 +17,7 @@ import { runInTerminal } from './run-terminal';
 import { agentsNeedSetup, runNextStep } from './change-list';
 import { apostilOnPath, appName, commentRuns, runModels, showRunProblem } from './run-settings';
 import { openAgentSession, openLink, openRemarkSession, sendRepoRemark, webviewHtml, type NewRemark } from './change-page';
-import { menusOf } from '../shared/page-data';
+import { sendToOf } from '../shared/page-data';
 import { graphsData, homeData, type GraphsData, type HomeData } from '../shared/home-data';
 import { repoIdOrNone } from '../shared/git';
 import { connectedApps } from './new-repo-steps';
@@ -277,7 +277,7 @@ export class HomePages {
   }
 
   /**
-   * Saves a comment on the map of the repo, or a reply. It belongs to no change. Sent to a new session of an app, or a reply to the session of its thread,
+   * Saves a comment on the map of the repo, or a reply. It belongs to no change. Sent to a new session of an app or to a known session of the open folder,
    * it starts that run in the open folder (sendRepoRemark); Home has no session of a change to send it to.
    */
   saveRemark(message: NewRemark): void {
@@ -395,8 +395,9 @@ export class HomePages {
     if (data.mapRun?.time) this.ticker = setInterval(() => this.tick(), 30_000);
     // While a run of Home writes the map, Home's frame holds its chart.
     const chart = data.mapRun?.state === 'writing' && data.mapRun.chart ? this.runChart() : undefined;
-    // The picker of a comment on the map offers a new session of each app, with the model and the effort of its run.
-    this.homeShown = { ...data, ...(chart ? { chart } : {}), writing: this.writing, needsSetup: !data.map && agentsNeedSetup(this.openFolder()), sendTo: { sessions: [], models: menusOf(this.apps, runModels(), this.openFolder()) } };
+    // The picker of a comment on the map offers the known sessions of the open folder (Claude Code's from its own transcripts) and a new session of each app, as a change page does.
+    const sendTo = sendToOf(this.store, repoIdOrNone(this.openFolder()), this.openFolder(), this.apps, runModels());
+    this.homeShown = { ...data, ...(chart ? { chart } : {}), writing: this.writing, needsSetup: !data.map && agentsNeedSetup(this.openFolder()), sendTo };
     this.unfollowRun();
     return { type: 'data', data: this.homeShown, trail: this.trail.steps, full: this.layout.full(), icons: this.homeIcons() };
   }

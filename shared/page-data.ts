@@ -168,14 +168,15 @@ export const menusOf = (apps: string[], models: RunModels, folder: string): Reco
 const SESSIONS_MOST = 15; // the sessions of one app that the picker can show: the newest 5, the rest after "Show more"
 
 /**
- * The sessions, models and last choice of the picker of a change: only connected apps, and sessions other than the session of the change. Each session
+ * The sessions, models and last choice of the picker of a comment, on a change and on Home: only connected apps, and sessions other than the session of
+ * the change. A folder with no commit has no repo: only Claude Code's own sessions of the folder. Each session
  * has what it last used, from its own record; a new session the setting, else the lead of a map run (freshPick).
  */
-export function sendToOf(store: Store, repo: string, folder: string, apps: string[], models: RunModels, own?: AgentSession): SendTo {
+export function sendToOf(store: Store, repo: string | undefined, folder: string, apps: string[], models: RunModels, own?: AgentSession): SendTo {
   // The sessions that Apostil knows, and the newest of Claude Code in the folder from its own transcripts; one of each, with the newest time of the two.
   const ofClaude = apps.includes('claude-code') ? claudeSessionsIn(folder, SESSIONS_MOST).map(({ session, at }) => ({ agent: { app: 'claude-code', session }, at, folder })) : [];
   const seen = new Map<string, { agent: AgentSession; at: string }>();
-  for (const one of [...store.knownSessions(repo, folder), ...ofClaude]) {
+  for (const one of [...(repo ? store.knownSessions(repo, folder) : []), ...ofClaude]) {
     const { app, session } = one.agent;
     if (!session || session === own?.session || !apps.includes(app) || (one.folder ?? folder) !== folder || !resumeCommand(one.agent, '')) continue;
     const old = seen.get(`${app}:${session}`);
@@ -188,7 +189,7 @@ export function sendToOf(store: Store, repo: string, folder: string, apps: strin
       const name = sessionName(agent) ?? agent.name;
       return { app: agent.app, session: agent.session!, ...(name ? { name } : {}), at, folder, run: sessionPick(agent.app, agent.session!, settings[agent.app]) };
     });
-  const last = store.lastRemarkTo(repo);
+  const last = repo ? store.lastRemarkTo(repo) : undefined;
   return {
     sessions,
     models: menusOf(apps, models, folder),
