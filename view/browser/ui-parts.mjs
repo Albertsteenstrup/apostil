@@ -160,14 +160,14 @@ const PARTS = {
   'reaction': { file: 'page.html', prep: conversation, at: '.conv .react', code: `${M}/conversation.js` },
   'classic-box': { file: 'page.html', prep: classic, at: '.conv .gbox:has(.marks):not(:has(.mmd)):not(:has(.cutline))', code: `${M}/conversation.js` },
 
-  'tree-folder': { none: 'VS Code draws the tree "Files" (a TreeView)', code: 'view/files-tree.ts' },
-  'tree-file': { none: 'VS Code draws the tree "Files" (a TreeView)', code: 'view/files-tree.ts' },
-  'graphs-icon': { none: 'VS Code draws the icon of a row of the tree "Files"', code: 'view/files-tree.ts' },
-  'symbol-search': { none: 'VS Code draws the search with #', code: 'view/look-in-vscode.ts' },
+  'tree-folder': { none: 'VS Code draws the tree "Files" (a TreeView)', code: 'package.json' },
+  'tree-file': { none: 'VS Code draws the tree "Files" (a TreeView)', code: 'package.json' },
+  'graphs-icon': { none: 'VS Code draws the icon of a row of the tree "Files"', code: 'package.json' },
+  'symbol-search': { none: 'VS Code draws the search with #', code: 'package.json' },
   'menu-entry': { none: 'VS Code draws its menus from package.json', code: 'package.json' },
   'key': { none: 'VS Code holds the keys of package.json', code: 'package.json' },
-  'first-page': { none: 'VS Code opens the first page when a window starts', code: 'view/look-in-vscode.ts' },
-  'look-list': { none: 'VS Code draws the list "Look" (a TreeView)', code: 'view/look-in-vscode.ts' },
+  'first-page': { none: 'VS Code opens the first page when a window starts', code: 'package.json' },
+  'look-list': { none: 'VS Code draws the list "Look" (a TreeView)', code: 'package.json' },
 };
 
 const media = fileURLToPath(new URL('../media/', import.meta.url));
