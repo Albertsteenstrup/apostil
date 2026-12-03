@@ -816,6 +816,17 @@ try {
     return new Promise((done) => setTimeout(done, 300));
   }, count);
   const fitted = await chartFrameNow();
+  // A long run (72 min so far, 85 min left): the labels of the time axis do not overlap each other, nor the words at the left of the plot.
+  const longAxis = await home.evaluate(() => {
+    const chart = window.APOSTIL_EXAMPLE.charts.live;
+    window.postMessage({ type: 'chart', chart: { ...chart, now: 72 * 60_000, minutesLeft: 85 } }, '*');
+    return new Promise((done) => setTimeout(() => {
+      const boxes = [...document.querySelectorAll('#view .mr-tick')].map((tick) => tick.getBoundingClientRect());
+      const words = document.querySelector('#view .mr-labels').getBoundingClientRect();
+      done({ ticks: boxes.length, overlaps: boxes.slice(1).filter((box, at) => box.left < boxes[at].right + 4).length, intoWords: boxes[0] ? boxes[0].left < words.right : true });
+    }, 300));
+  });
+  check('on a long run the labels of the time axis of the chart overlap no other label and no word at the left of the plot', longAxis.ticks >= 3 && longAxis.overlaps === 0 && !longAxis.intoWords, JSON.stringify(longAxis));
   await moreWriters(10);
   const grown = await chartFrameNow();
   await moreWriters(20);

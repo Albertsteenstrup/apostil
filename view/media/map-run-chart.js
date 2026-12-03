@@ -9,6 +9,9 @@ const RunChart = (() => {
   const ROW = 9;
   const WRITERS = TOP + LEAD + 28;
   const MINUTE = 60_000;
+  const LABELS = 108; // the column of the words Lead and Writers, and the gap after it (.mr-labels, .mr-plot in look.css)
+  const TICK_ROOM = 64; // the pixels that one label of the time axis needs, as "155 min" with room on both sides
+  const TICK_STEPS = [5, 10, 15, 20, 30, 60, 90, 120, 240];
 
   const minutes = (ms) => Math.max(1, Math.round(ms / MINUTE));
   const tokens = (count) => (count >= 1e6 ? `${(count / 1e6).toFixed(1)} M` : count >= 1000 ? `${Math.round(count / 1000)}k` : `${count}`);
@@ -45,7 +48,7 @@ const RunChart = (() => {
    * at the chart's now to the end of the axis, begun `ago` in, so the same chart drawn again goes on where the clock is. No SVG animation: one of a share of
    * the width stays at 0 when it first runs before the browser has laid the drawing out.
    */
-  function plotHtml(chart, ago) {
+  function plotHtml(chart, ago, wide) {
     const live = chart.state === 'writing';
     const total = Math.max(MINUTE, chart.now + (live ? (chart.minutesLeft ?? 0) * MINUTE : 0));
     const x = (ms) => `${((ms / total) * 100).toFixed(3)}%`;
@@ -67,8 +70,9 @@ const RunChart = (() => {
     const svg = [`<defs><pattern id="mr-ahead" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="6"/></pattern></defs>`];
     for (const span of chart.alone) svg.push(`<rect class="mr-alone" x="${x(span.from)}" y="${TOP - 6}" width="${width(span)}" height="${tall}"/>`);
     if (live) svg.push(`<rect class="mr-ahead" x="${x(chart.now)}" y="${TOP - 6}" width="${width({ from: chart.now, to: total })}" height="${tall}"${glide(`--by:${width({ from: chart.now, to: total })};--from:${width({ from: chart.now, to: total })};--to:0%`, 'shift', 'width')}/>`);
-    for (let minute = 0; minute * MINUTE <= total; minute += 5) {
-      svg.push(`<line class="mr-grid" x1="${x(minute * MINUTE)}" x2="${x(minute * MINUTE)}" y1="${TOP - 6}" y2="${bottom + 4}"/><text class="mr-tick" x="${x(minute * MINUTE)}" y="${bottom + 20}">${minute} min</text>`);
+    const step = TICK_STEPS.find((one) => (total / (one * MINUTE)) * TICK_ROOM <= wide) ?? TICK_STEPS.at(-1);
+    for (let minute = 0; minute * MINUTE <= total; minute += step) {
+      svg.push(`<line class="mr-grid" x1="${x(minute * MINUTE)}" x2="${x(minute * MINUTE)}" y1="${TOP - 6}" y2="${bottom + 4}"/><text class="mr-tick${minute ? '' : ' first'}" x="${x(minute * MINUTE)}" y="${bottom + 20}">${minute} min</text>`);
     }
     svg.push(`<rect class="mr-track" x="0" y="${TOP}" width="${x(live ? chart.now : total)}" height="${LEAD}" rx="3"${live ? longer({ from: 0, to: chart.now }) : ''}/>`);
     for (const span of chart.lead.thinks) svg.push(`<rect class="mr-think" x="${x(span.from)}" y="${TOP}" width="${width(span)}" height="${LEAD}"/>`);
@@ -104,7 +108,7 @@ const RunChart = (() => {
     if (newest.now !== chart.now) newest = { now: chart.now, came: performance.now() };
     box.innerHTML = chart.state === 'waiting'
       ? `${top}<p class="quiet">The session has not started to write yet.</p>`
-      : `${top}${numbersHtml(chart)}${plotHtml(chart, performance.now() - newest.came)}${keyHtml(chart)}`;
+      : `${top}${numbersHtml(chart)}${plotHtml(chart, performance.now() - newest.came, (box.clientWidth || 700) - LABELS)}${keyHtml(chart)}`;
     for (const row of box.querySelectorAll('.mr-writer')) Hover.attach(row, writerWindow(chart.writers[Number(row.dataset.writer)]));
   }
 
