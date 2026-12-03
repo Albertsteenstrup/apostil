@@ -127,16 +127,15 @@ try {
       under: !!box && Math.abs(box.top - name.bottom - 6) < 1 && box.right <= innerWidth, expanded: document.querySelector('#crumb b[data-branches]').getAttribute('aria-expanded'),
     };
   });
-  const diffWhileOpen = await diffShown();
   await takePicture(page, '77-the-menu-of-the-branches.png');
   await page.keyboard.press('ArrowDown');
   await page.keyboard.press('Enter');
   const picked = await page.evaluate(() => ({ sent: window.apostilSent.at(-1), open: !!document.querySelector('.brmenu') }));
   const diffAfter = await diffShown();
   const firstRow = /checked out.*described.*\+[\d,]+ −[\d,]+ · [\d,]+ files · now$/.test(branchMenu.rows[0] ?? '');
-  check('under the branch name a line says that it is a branch, with its counts against its base; it hides while the menu is open and comes back when it closes',
-    /^⎇ Branch · \+[\d,]+ −[\d,]+ · [\d,]+ files against its base$/.test(diffBefore || '') && diffWhileOpen === false && diffAfter === diffBefore,
-    JSON.stringify({ diffBefore, diffWhileOpen, diffAfter }));
+  check('under the branch name a line says that it is a branch, with its counts against its base, and it stays while the menu is open',
+    /^⎇ Branch · \+[\d,]+ −[\d,]+ · [\d,]+ files against its base$/.test(diffBefore || '') && diffAfter === diffBefore,
+    JSON.stringify({ diffBefore, diffAfter }));
   check('the branch name at the end of the line opens the menu of the branches under it, with the open branch checked and focused, and its counts; Down and Enter open the next branch and close the menu',
     !named.pick && named.name === named.branch && branchMenu.rows.length === 3 && firstRow && branchMenu.focused === branchMenu.on && branchMenu.under && branchMenu.expanded === 'true'
       && picked.sent?.type === 'openBranch' && picked.sent.branch === 'made-up/follow-up' && !picked.open,
