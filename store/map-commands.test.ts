@@ -17,7 +17,7 @@ const testMap = (title = 'The test repo'): RepoMap => ({
 const areaDiagram = (id: string, paths: string[] = ['src/app.py']) =>
   ({ id, kind: 'flow', title: `Area ${id}`, mermaid: 'flowchart LR\n  a --> b', parent: 'top', nodePaths: { a: paths, b: ['README.md'] } });
 
-test('a new save of the map replaces the old one and keeps the commit; add-diagram adds, replaces and keeps the diagrams of earlier adds, and refuses a diagram with no parent, a repo with no map and a wrong shape', () => {
+test('a new save of the map replaces the old one and keeps the commit; add-diagram adds, replaces and keeps the diagrams of earlier adds, and refuses a diagram with no parent, a path that does not exist, a repo with no map and a wrong shape', () => {
   const store = new Store(tempFolder('apostil-home-'));
   const repo = makeTestRepo();
   const id = repoId(repo.folder);
@@ -38,6 +38,7 @@ test('a new save of the map replaces the old one and keeps the commit; add-diagr
   assert.match(addDiagramToMap(store, repo.folder, top).problems[0], /parent/);
   assert.equal(addDiagramToMap(store, repo.folder, { ...areaDiagram('x'), mermaid: 5 }).saved, false);
   assert.equal(addDiagramToMap(store, repo.folder, null).saved, false);
+  assert.match(addDiagramToMap(store, repo.folder, areaDiagram('elsewhere', ['view/media/page.js'])).problems[0], /The path view\/media\/page\.js does not exist/);
   assert.deepEqual(store.getMap(id)?.map.diagrams.map((diagram) => diagram.id), ['top']);
   const first = addDiagramToMap(store, repo.folder, areaDiagram('one'));
   // The area leaves out src/new_tool.py, a file under the paths of the node of the top map that it hangs under.
@@ -108,11 +109,12 @@ test('the map commands print what the contract says', () => {
   assert.deepEqual(JSON.parse(apostil('diagrams-of', 'nothing.txt').stdout), []);
   assert.equal(apostil('diagrams-of').status, 1);
 
-  // add-diagram lists a path that does not exist, and still adds the diagram.
+  // add-diagram refuses a diagram with a path that does not exist, and names the path.
   const added = apostil('add-diagram', area);
-  assert.equal(added.status, 0);
-  assert.deepEqual(JSON.parse(added.stdout).checks.badPaths.length, 1);
-  assert.equal(JSON.parse(apostil('map').stdout).map.diagrams.length, 2);
+  assert.equal(added.status, 1);
+  assert.equal(JSON.parse(added.stdout).saved, false);
+  assert.match(JSON.parse(added.stdout).problems[0], /^Diagram "one", node "\w+": The path nope\/ does not exist\.$/);
+  assert.equal(JSON.parse(apostil('map').stdout).map.diagrams.length, 1);
   repo.remove();
 });
 

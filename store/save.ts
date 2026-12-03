@@ -170,6 +170,12 @@ export function addDiagramToMap(store: Store, folder: string, diagram: unknown):
     const map: RepoMap = { ...stored, diagrams: [...stored.diagrams.filter((other) => other.id !== added.id), added] };
     result = checkMapDraft(folder, map, added, [added], []);
     if (!result.checks || result.problems.length) return undefined;
+    // A path of the added diagram that does not exist in this folder refuses it: the diagram belongs to another repo, or its writer guessed.
+    const missing = result.checks.badPaths.filter((line) => line.startsWith(`Diagram "${added.id}",`));
+    if (missing.length) {
+      result = { ...result, problems: missing };
+      return undefined;
+    }
     result = { ...result, saved: true };
     return withNoteCode(map, { ...kept, ...noteCodeOf(folder, mapAsChange([added])) });
   });

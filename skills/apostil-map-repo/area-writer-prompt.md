@@ -49,7 +49,7 @@ Write the file nowhere else, and do not put the JSON into the command itself: so
 
 It prints `{ "saved", "problems", "checks" }`. Other writers add their diagrams at the same time. Yours is added to the stored map, and theirs stay.
 
-- `problems` lists faults in the shape, or says that the repo has no map or that the diagram has no `parent`. Fix them first. Nothing is saved then.
+- `problems` lists faults in the shape, says that the repo has no map or that the diagram has no `parent`, or names each path of your diagram that does not exist. Fix them first. Nothing is saved then. A path that does not exist often means that you run the command in another folder: run it in the folder of the repo.
 - `checks` lists `badPaths` (a path that does not exist), `badNodes` (a key of `nodePaths` that is no node of the diagram, or a node with no paths), `badParents`, `topMaps` and `sharedFiles`. Fix each entry that is about your diagram. Entries about other diagrams are not yours.
 - `checks.uncovered` is a note, not a fault: `{ count, paths }`, the files of your area that no node of your diagram holds, tracked or new (a folder in which every file is left out is named once). Read it. Give those files to a node, or keep them out and say in your report why.
 
