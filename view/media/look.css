@@ -88,6 +88,7 @@ i{font-style:normal}
 .brmenu .nm b{overflow:hidden;font-family:var(--mono);font-weight:400;white-space:nowrap;text-overflow:ellipsis}
 .brmenu .tg{flex:none;margin-left:6px;padding:0 6px;border:1px solid var(--line);border-radius:9px;color:var(--soft);font-family:var(--sans,inherit);font-size:calc(var(--small) - 2px);font-style:normal}
 .brmenu .meta{grid-column:2;color:var(--soft);font-size:calc(var(--small) - 1px);white-space:nowrap}
+.brmenu .sep{height:1px;margin:4px 6px;background:var(--line)}
 .brmenu .ft{margin-top:4px;padding:6px 10px;border-top:1px solid var(--line);color:var(--soft)}
 .sp{flex:1}
 .switch{display:flex;gap:16px;flex:none}
@@ -549,6 +550,7 @@ body.list{--bar:var(--vscode-sideBar-background,var(--paper));background:var(--b
 .cl .home{display:flex;align-items:center;gap:7px;margin:2px 0 6px;padding:6px 10px;border-radius:6px;font-weight:600;cursor:pointer;white-space:nowrap}
 .cl .home:hover{background:var(--region)}
 .cl .home .mark{width:14px;height:14px;flex:none}
+.cl .home .main{flex:none;font-family:var(--mono);font-size:var(--small);font-weight:400;color:var(--soft)}
 .cl .home .repo{min-width:0;overflow:hidden;text-overflow:ellipsis;font-weight:400;color:var(--muted)}
 .cl .home .state{margin-left:auto;flex:none}
 /* the search: one field under "Home", with a clear mark and "Sort and filter" at its right end */

@@ -551,7 +551,7 @@ try {
       && ownRun.tip === `Claude Code session "Map of library-app" · ${SAVED}\nSession 1a2b3c4d-0000-4000-8000-00000000cafe\nAreas: Lending, Desk, Catalogue` && ownRun.opens === 'Opens the session in its app' && !!opened
       && terminalRun?.text === 'Mapping… · Open the session' && terminalRun.opens === 'Opens a terminal of VS Code that continues the session'
       && homeRun?.text === 'Mapping…' && homeRun.chartLink === 0 && ran.text === 'Map run' && ran.shown && ran.right < 150 && ran.sent && /one time axis/.test(ran.tip) && homeRun.underHead && homeRun.presses.length === 0 && homeRun.moves === 0 && !homeRun.opens
-      && homeRow.state === 'writing the map' && homeRow.text === 'Homelibrary-appwriting the map',
+      && homeRow.state === 'writing the map' && homeRow.text === 'Home⎇ mainlibrary-appwriting the map',
     JSON.stringify({ ownRun, opened, terminalRun, homeRun, ran, homeRow }));
 
   // After a run that stopped: one short line, "Map stopped · Continue", and the rest in its tooltip.

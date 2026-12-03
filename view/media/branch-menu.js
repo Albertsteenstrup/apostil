@@ -1,5 +1,5 @@
 // The menu of the branch name in the line at the top: the local branches with commits that the main branch does not have.
-// A pick opens the change of that branch, or its diffs against its base with no checkout.
+// A pick opens the change of that branch, or its diffs against its base with no checkout. The main branch, first, opens Home.
 'use strict';
 
 const BranchMenu = (() => {
@@ -32,17 +32,19 @@ const BranchMenu = (() => {
     document.body.append(own);
     menu = own;
     button.setAttribute('aria-expanded', 'true');
-    const rows = (await askAgain('branches')) ?? [];
+    const { main, rows = [] } = (await askAgain('branches')) ?? {};
     if (menu !== own) return;
-    own.innerHTML = rows.length
+    const mainHtml = main ? `<a class="brow" role="menuitem" tabindex="-1" data-home><span class="ck"></span><span class="nm"><b>${esc(main)}</b><i class="tg">base</i></span><span class="meta">Opens Home: the map of the repo</span></a><div class="sep"></div>` : '';
+    own.innerHTML = mainHtml + (rows.length
       ? `<div class="hd">Branches with commits that the main branch does not have</div>${rows.map(rowHtml).join('')}<div class="ft">Another branch opens with no checkout</div>`
-      : '<div class="hd">No branch has commits that the main branch does not have.</div>';
-    own.querySelector('.brow')?.focus();
+      : '<div class="hd">No branch has commits that the main branch does not have.</div>');
+    (own.querySelector('.brow.on') ?? own.querySelector('.brow'))?.focus();
   }
 
   function pick(row) {
     close();
-    tell({ type: 'openBranch', branch: row.dataset.branch });
+    if (row.hasAttribute('data-home')) Trail.open({ tab: 'home', diagram: '', name: 'Home' });
+    else tell({ type: 'openBranch', branch: row.dataset.branch });
   }
 
   document.addEventListener('click', (event) => {

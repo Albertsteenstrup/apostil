@@ -238,7 +238,7 @@ const pulls = {
     author: people.jonas, labels: [labels.bug], createdAt: minutesAgo(170), updatedAt: minutesAgo(90), reviewers: [{ person: people.mira, state: 'asked' }],
   })],
 };
-const list = { repo: page.repo, groups: sessionGroups(rows), pulls };
+const list = { repo: page.repo, main: 'main', groups: sessionGroups(rows), pulls };
 
 // The made-up conversations of the two pull requests of the branch, as the page asks for them ("pull:<link>").
 const conversation = examplePullRequest();
@@ -247,11 +247,11 @@ const lines = { atHead: true, dirty: [], files: diffRanges(tryGit(folder, 'diff'
 answers['pull:https://example.com/made-up/pull/12'] = { pull: pullRequestFrom(conversation.raw), lastLooked: conversation.lastLooked, lines };
 answers['pull:https://example.com/made-up/pull/11'] = { pull: pullRequestFrom(exampleMergedPullRequest()) };
 // The made-up branches of the menu of the branch name (view/branch-list.ts): the open one first, then the others by their last commit.
-answers.branches = [
+answers.branches = { main: 'main', rows: [
   { name: page.branch, added: sum('added'), removed: sum('removed'), files: page.files.length, age: 'now', current: true, described: true },
   { name: 'made-up/follow-up', added: 40, removed: 6, files: 2, age: '3 hours ago', current: false, described: true },
   { name: 'made-up/night-jobs', added: 18, removed: 4, files: 2, age: '1 day ago', current: false, described: false },
-] satisfies BranchRow[];
+] satisfies BranchRow[] };
 const pagePulls = pulls[page.branch].slice(0, 2); // the page knows the two that have a made-up conversation
 const readyPull = pullRequestFrom(exampleReadyPullRequest()); // #12 as a read gives it once it can merge: the browser check puts it in place of #12
 

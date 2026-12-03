@@ -134,6 +134,11 @@ export function baseBranchOf(folder: string, branch: string, base: string): stri
 }
 
 /** The names that the main branch can have: the default branch of the remote (some repos call it "trunk" or "develop"), then main and master. */
+/** The main branch of the repo by its name, when it is here as a local branch or on origin. */
+export function mainBranch(folder: string): string | undefined {
+  return mainBranches(folder).find((name) => [`refs/heads/${name}`, `refs/remotes/origin/${name}`].some((ref) => tryGit(folder, 'rev-parse', '--verify', '--quiet', ref)));
+}
+
 export function mainBranches(folder: string): string[] {
   const remote = tryGit(folder, 'symbolic-ref', '--short', 'refs/remotes/origin/HEAD')?.replace(/^origin\//, '');
   return [...new Set([remote, 'main', 'master'].filter((name): name is string => Boolean(name)))];

@@ -202,7 +202,7 @@ const Trail = (() => {
     move(way);
   });
 
-  return { ...pure, set, show, take, here: (opener) => { openHere = opener; }, ownKey: () => (own ? key(own) : null) };
+  return { ...pure, set, show, take, open, here: (opener) => { openHere = opener; }, ownKey: () => (own ? key(own) : null) };
 })();
 
 if (typeof module === 'object') module.exports = Trail; // for the tests and the extension in Node

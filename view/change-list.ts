@@ -3,7 +3,7 @@
 import { execFile } from 'node:child_process';
 import { homedir } from 'node:os';
 import * as vscode from 'vscode';
-import { repoIdOrNone, tryGit } from '../shared/git';
+import { mainBranch, repoIdOrNone, tryGit } from '../shared/git';
 import { readRepoPulls, type RepoPulls } from '../shared/repo-pulls';
 import type { Target } from '../shared/look';
 import { ghArguments, pullRequestsFromJson, stackArguments, stackPlacesFromJson, withStacks, type PullRequest, type StackPlace } from '../shared/pull-requests';
@@ -166,7 +166,7 @@ export class ChangeList implements vscode.WebviewViewProvider {
     const id = folder ? repoIdOrNone(folder) : undefined;
     const look = id ? savedLook(this.store, id, folder) : undefined; // the look of the repo for the rows, when one is saved
     // homeState: what the row "Home" says while a map run writes the map of the repo.
-    this.view.webview.postMessage({ type: 'rows', repo, groups: sessionGroups(this.sentRows), search: this.memory?.get<ListSearch>(this.searchKey), look, homeState: homeRowState(this.store, id) });
+    this.view.webview.postMessage({ type: 'rows', repo, main: folder ? mainBranch(folder) : undefined, groups: sessionGroups(this.sentRows), search: this.memory?.get<ListSearch>(this.searchKey), look, homeState: homeRowState(this.store, id) });
   }
 
   /** After the list is drawn: the pull requests of each branch, one message for each branch that has some. */

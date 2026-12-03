@@ -239,14 +239,14 @@ function closeSearchIfEmpty() {
 }
 
 /**
- * The row "Home": the mark of Apostil, "Home" and the name of the repo; a rule gives it an icon of the look and other words (with {repo}).
+ * The row "Home": the mark of Apostil, "Home", the main branch that Home shows, and the name of the repo; a rule gives it an icon of the look and other words (with {repo}).
  * While a map run writes the map of the repo, its short state stands at the right ("writing the map").
  */
 function drawHome(home) {
   const own = part('home-row', { repo: shown.repo });
   const words = own.content?.words;
   home.innerHTML = `<img class="mark" src="${esc(look?.files?.[own['text.icon']] ?? 'apostil.svg')}" alt="">`
-    + (words === undefined ? `Home<span class="repo">${esc(shown.repo)}</span>` : esc(Marks.fillText(words, { repo: shown.repo })))
+    + (words === undefined ? `Home${shown.main ? `<span class="main">⎇ ${esc(shown.main)}</span>` : ''}<span class="repo">${esc(shown.repo)}</span>` : esc(Marks.fillText(words, { repo: shown.repo })))
     + (shown.homeState ? `<span class="state">${esc(shown.homeState)}</span>` : '');
 }
 

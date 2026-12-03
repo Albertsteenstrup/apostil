@@ -55,8 +55,8 @@ try {
   const homeRow = await list.$eval('.home', (el) => ({ first: el.parentElement === document.getElementById('list').firstElementChild && !el.previousElementSibling, text: el.textContent, mark: el.querySelector('img.mark')?.naturalWidth > 0 })).catch(() => ({}));
   await list.click('.home');
   const homeSent = await list.evaluate(() => window.apostilSent.some((message) => message.type === 'home'));
-  check('the first row of the side bar is "Home" with the logo mark and the name of the repo, and a click asks VS Code for Home; the list of a repo with no map and no saved change shows "Home" and the head "Changes" only: no press, no set-up step and no example',
-    homeRow.first && homeRow.text === 'Homelibrary-app' && homeRow.mark && homeSent && emptyList.words === 0 && emptyList.home && /^Home.*Changes$/.test(emptyList.text), JSON.stringify({ homeRow, homeSent, emptyList }));
+  check('the first row of the side bar is "Home" with the logo mark, the main branch that Home shows and the name of the repo, and a click asks VS Code for Home; the list of a repo with no map and no saved change shows "Home" and the head "Changes" only: no press, no set-up step and no example',
+    homeRow.first && homeRow.text === 'Home⎇ mainlibrary-app' && homeRow.mark && homeSent && emptyList.words === 0 && emptyList.home && /^Home.*Changes$/.test(emptyList.text), JSON.stringify({ homeRow, homeSent, emptyList }));
   const pullLines = await list.$$eval('.pr', (all) => all.map((pr) => [...pr.querySelectorAll('.pn, .pw, .place')].map((el) => el.textContent).join(''))); // the words, without the people
   const fold = await list.textContent('.more').catch(() => '');
   const foldInRow = await list.evaluate(() => document.querySelector('.more')?.closest('.row')?.dataset.id);

@@ -9,7 +9,7 @@ import { openSessionCommand, sessionLink, resumeCommand, type AgentSession } fro
 import { pickFrom, type RunPick } from '../shared/models';
 import { BRANCH_WORDS, describeWords, type AskView } from '../shared/ask';
 import { keptInChange, withKept } from '../shared/comment-lines';
-import { currentBranch, fetchPullCommits, rawFileText, repoId, repoIdOrNone } from '../shared/git';
+import { currentBranch, fetchPullCommits, mainBranch, rawFileText, repoId, repoIdOrNone } from '../shared/git';
 import { branchRows } from './branch-list';
 import type { Target } from '../shared/look';
 import { ghPictures, inlinePictures } from '../shared/pull-pictures';
@@ -722,7 +722,7 @@ export class ChangePage implements vscode.CustomReadonlyEditorProvider {
       case 'ask':
         if (message.question.startsWith('pull:')) this.post(view, { type: 'answer', id: message.id, value: await this.readPull(message.question.slice(5), view) });
         // The blocks of the window of a target of the look, read when it opens (look-blocks.ts).
-        else if (message.question === 'branches') this.post(view, { type: 'answer', id: message.id, value: branchRows(this.openFolder(), this.store) });
+        else if (message.question === 'branches') this.post(view, { type: 'answer', id: message.id, value: { main: mainBranch(this.openFolder()), rows: branchRows(this.openFolder(), this.store) } });
         else if (message.question.startsWith('blocks:')) this.post(view, { type: 'answer', id: message.id, value: blocksAnswer(this.store, page?.folder ?? this.openFolder(), message.question.slice('blocks:'.length), (file) => view.panel.webview.asWebviewUri(vscode.Uri.file(file)).toString()) });
         else this.post(view, { type: 'answer', id: message.id, value: this.page ? answer(this.page, message.question, (path, code) => notesBeside(this.store, this.page!, path, code), (path) => marksBeside(this.store, this.page!, path)) : undefined });
         break;

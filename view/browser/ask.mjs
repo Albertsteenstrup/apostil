@@ -118,7 +118,7 @@ try {
   const diffBefore = await diffShown();
   const named = await page.evaluate(() => ({ pick: !document.getElementById('branchPick').hidden, name: document.querySelector('#crumb b[data-branches]')?.textContent, branch: App.page.branch }));
   await crumbName.click();
-  await page.waitForFunction(() => document.querySelectorAll('.brmenu .brow').length === 3, null, { timeout: 3000 }).catch(() => {});
+  await page.waitForFunction(() => document.querySelectorAll('.brmenu .brow').length === 4, null, { timeout: 3000 }).catch(() => {});
   const branchMenu = await page.evaluate(() => {
     const box = document.querySelector('.brmenu')?.getBoundingClientRect();
     const name = document.querySelector('#crumb b[data-branches]').getBoundingClientRect();
@@ -132,12 +132,12 @@ try {
   await page.keyboard.press('Enter');
   const picked = await page.evaluate(() => ({ sent: window.apostilSent.at(-1), open: !!document.querySelector('.brmenu') }));
   const diffAfter = await diffShown();
-  const firstRow = /checked out.*described.*\+[\d,]+ −[\d,]+ · [\d,]+ files · now$/.test(branchMenu.rows[0] ?? '');
+  const firstRow = /checked out.*described.*\+[\d,]+ −[\d,]+ · [\d,]+ files · now$/.test(branchMenu.rows[1] ?? '');
   check('under the branch name a line says that it is a branch, with its counts against its base, and it stays while the menu is open',
     /^⎇ Branch · \+[\d,]+ −[\d,]+ · [\d,]+ files against its base$/.test(diffBefore || '') && diffAfter === diffBefore,
     JSON.stringify({ diffBefore, diffAfter }));
-  check('the branch name at the end of the line opens the menu of the branches under it, with the open branch checked and focused, and its counts; Down and Enter open the next branch and close the menu',
-    !named.pick && named.name === named.branch && branchMenu.rows.length === 3 && firstRow && branchMenu.focused === branchMenu.on && branchMenu.under && branchMenu.expanded === 'true'
+  check('the branch name at the end of the line opens the menu of the branches under it: first main, which opens Home, then each branch, with the open branch checked and focused, and its counts; Down and Enter open the next branch and close the menu',
+    !named.pick && named.name === named.branch && branchMenu.rows.length === 4 && branchMenu.rows[0] === 'mainbaseOpens Home: the map of the repo' && firstRow && branchMenu.focused === branchMenu.on && branchMenu.under && branchMenu.expanded === 'true'
       && picked.sent?.type === 'openBranch' && picked.sent.branch === 'made-up/follow-up' && !picked.open,
     JSON.stringify({ named, branchMenu, picked }));
 
@@ -162,6 +162,12 @@ try {
   check('another branch, read from its commits, says to check it out to describe it, and a change has its branch name after the line, which opens the same menu',
     other.otherLine === 'This branch is read from its commits. Check it out to have an agent describe it.' && other.pick === `⎇ ${await page.evaluate(() => APOSTIL_EXAMPLE.page.branch)}` && !other.onCrumb && !other.diff,
     JSON.stringify(other));
+
+  // main, the first row of the menu, opens Home.
+  await page.click('#branchPick');
+  await page.waitForSelector('.brmenu [data-home]', { timeout: 3000 }).catch(() => {});
+  await Promise.all([page.waitForURL(/home\.html/, { timeout: 5000 }).catch(() => {}), page.click('.brmenu [data-home]').catch(() => {})]);
+  check('main, the first row of the menu of the branches, opens Home', /home\.html/.test(page.url()), page.url());
   await page.close();
 } catch (error) {
   check('the check ran to its end', false, error.stack);
