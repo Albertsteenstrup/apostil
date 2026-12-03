@@ -26,10 +26,12 @@ const areas = Map.groupBy(Object.entries(parts), ([, part]) => part.area);
 const AREAS_IN_A_COLUMN = 3;
 const columns = Array.from({ length: Math.ceil(areas.size / AREAS_IN_A_COLUMN) }, (_, at) => [...areas.keys()].slice(at * AREAS_IN_A_COLUMN, (at + 1) * AREAS_IN_A_COLUMN)).filter((column) => column.length > 1);
 
-const top = apostil('map').map?.diagrams.find((one) => !one.parent);
-if (!top) stop('This repo has no map with a top diagram.', {});
+// Home opens, from a box, the diagram under it whose paths meet the paths of the box the most: under the box of the folder of the pages.
+const diagrams = apostil('map').map?.diagrams ?? [];
+const pages = diagrams.find((one) => one.id !== DIAGRAM && Object.values(one.nodePaths ?? {}).some((paths) => paths.includes('view/media/')));
+if (!pages) stop('No diagram of the map has a box with the path view/media/.', {});
 const diagram = {
-  id: DIAGRAM, kind: 'flow', title: 'UI parts: each part that a person sees, by area', parent: top.id,
+  id: DIAGRAM, kind: 'flow', title: 'UI parts: each part that a person sees, by area', parent: pages.id,
   mermaid: ['flowchart TB', ...[...areas].flatMap(([area, kinds]) => [
     `  subgraph ${areaOf(area)}["${words(area)}"]`,
     ...kinds.map(([kind, part]) => `    ${nodeOf(kind)}["${words(kind)}${part.none ? ' (VS Code)' : ''}"]`), '  end',
