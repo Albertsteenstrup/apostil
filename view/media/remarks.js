@@ -37,14 +37,13 @@ const Remarks = (() => {
     swallow = false;
     const inside = (el) => el?.contains(event.target);
     if (list && !inside(list.el) && !event.target.closest?.('[data-comments]')) closeList();
-    if (mentions && !inside(mentions.el)) closeMentions(); // the names after "@" close on a click elsewhere, as a menu does
     // The open menu of where it goes closes on a click outside it; a click outside the card then does nothing else.
     if (card?.menu && !event.target.closest?.('.pmenu, [data-pick]')) {
       card.menu = false;
       redrawPicker();
       if (!inside(card.el)) { event.preventDefault(); swallow = true; return; }
     }
-    if (!card || card.sending || inside(card.el) || inside(mentions?.el) || inside(asking)) return;
+    if (!card || card.sending || inside(card.el) || inside(asking)) return;
     const field = card.el.querySelector('[data-field="new"]');
     const typedNow = field?.innerText.trim();
     if (!typedNow || typedNow === card.start) return closeCard(); // nothing, or only the words that the look starts it with
@@ -214,7 +213,6 @@ const Remarks = (() => {
   }
 
   function closeCard() {
-    closeMentions();
     asking?.remove();
     asking = null;
     if (!card) return;
@@ -410,7 +408,7 @@ const Remarks = (() => {
     App.render();
   }
 
-  /** The quiet line of the card: what "@github" does, why it is not offered, "Sending…", or GitHub's sentence of a failed send. */
+  /** The quiet line of the card: why GitHub is not offered, "Sending…", or GitHub's sentence of a failed send. */
   function boxLine(text, error = false) {
     const line = card?.el.querySelector('.cbline');
     if (!line) return;
@@ -430,8 +428,7 @@ const Remarks = (() => {
     box.sending = true;
     field.contentEditable = 'false';
     boxLine(pullPage().WRITE.sending);
-    const body = text.replace(/(^|\s)@github\b\s?/, '$1').trim();
-    const result = await (box.target.kind === 'message' ? pullPage().sendOnMessage(box.target, body) : pullPage().sendCode(box.target, body));
+    const result = await (box.target.kind === 'message' ? pullPage().sendOnMessage(box.target, text) : pullPage().sendCode(box.target, text));
     box.sending = false;
     if (card !== box) return;
     field.contentEditable = 'true';
@@ -747,10 +744,7 @@ const Remarks = (() => {
   // ----- the card -----
 
   const clock = (moment) => (moment ? new Date(moment).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }) : '');
-  const MENTION = new RegExp(`@(${Object.values(States.MENTION_WORDS).join('|')})-(current|new)\\b`, 'g');
 
-  /** Text of a comment as HTML, with each mention in the teal ink. */
-  const textHtml = (text) => esc(text).replace(MENTION, (mention) => `<span class="mention">${mention}</span>`);
 
   /** What an answer can name: the files that the page knows, its diagrams by title, and the nodes of the diagram of the comment, before a diagram of the same title. */
   function knownTo(remark) {
@@ -767,7 +761,7 @@ const Remarks = (() => {
 
   /** The answer of an agent as HTML: the code, the diagrams and the nodes that it names are links. */
   const answerHtml = (remark) => AnswerLinks.parts(remark.answer, knownTo(remark))
-    .map((part) => (part.place ? `<a class="ref" data-ref="${esc(JSON.stringify(part.place))}">${esc(part.text)}</a>` : textHtml(part.text))).join('');
+    .map((part) => (part.place ? `<a class="ref" data-ref="${esc(JSON.stringify(part.place))}">${esc(part.text)}</a>` : esc(part.text))).join('');
 
   /** Opens code at its lines, as a changed file opens; on Home as a node opens its file, beside with Cmd or Ctrl. */
   const openCode = ({ file, lines }, event) => (App.fileClick ? App.fileClick(file, event, lines)
@@ -794,8 +788,8 @@ const Remarks = (() => {
    */
   function messagesHtml(remark) {
     const app = remark.to?.app ?? App.page.agent?.app;
-    const own = remark.by ? agentMessage(remark.by, remark.createdAt, `<div class="tx">${textHtml(remark.text)}</div>`)
-      : `<div class="msg mine" title="${esc(clock(remark.createdAt))}"><div class="tx">${textHtml(remark.text)}</div></div>`;
+    const own = remark.by ? agentMessage(remark.by, remark.createdAt, `<div class="tx">${esc(remark.text)}</div>`)
+      : `<div class="msg mine" title="${esc(clock(remark.createdAt))}"><div class="tx">${esc(remark.text)}</div></div>`;
     if (!remark.answer) return own;
     return own + agentMessage(app, remark.answeredAt, `<div class="tx">${answerHtml(remark)}</div>${changedHtml(remark)}`);
   }
@@ -1223,9 +1217,6 @@ const Remarks = (() => {
       return;
     }
     event.stopPropagation();
-    if (mentions && (event.key === 'ArrowDown' || event.key === 'ArrowUp')) { event.preventDefault(); return moveLit(event.key === 'ArrowDown' ? 1 : -1); }
-    if (mentions && (event.key === 'Enter' || event.key === 'Tab')) { event.preventDefault(); return insertMention(); }
-    if (mentions && event.key === 'Escape') return closeMentions();
     if (event.key === 'Enter' && event.shiftKey) { event.preventDefault(); document.execCommand('insertLineBreak'); return; }
     if (event.key === 'Enter') { event.preventDefault(); return save(field); }
     if (event.key !== 'Escape') return;
@@ -1235,95 +1226,14 @@ const Remarks = (() => {
   document.addEventListener('input', (event) => {
     const field = event.target.closest?.('[data-field]');
     if (!field) return;
-    if (!field.innerText.trim() && !field.querySelector('[data-mention]')) field.innerHTML = ''; // the placeholder shows again
+    if (!field.innerText.trim()) field.innerHTML = ''; // the placeholder shows again
     typed[field.dataset.field] = field.innerHTML;
-    lookForMention();
   });
   document.addEventListener('paste', (event) => {
     if (!event.target.closest?.('[data-field]')) return;
     event.preventDefault();
     document.execCommand('insertText', false, event.clipboardData.getData('text/plain'));
   });
-
-  let mentions = null; // the open list: { el, ghost, node, at, typed, shown, lit } where "@" stands at `at` in a text node
-  /** Whom "@" offers: the agents, and "@github" when the open pull request takes the comment. A page with no stored change offers GitHub only. */
-  const choices = () => {
-    const target = card?.target;
-    const pull = pullPage();
-    const github = card && pull ? (target.kind === 'message' ? pull.messageChoice(target) : pull.githubChoice(target)) : null;
-    return [...(App.page.pullOnly ? [] : States.mentionChoices(App.page.agent, App.page.apps ?? [])), ...(github ? [github] : [])];
-  };
-
-  /** After each key: opens the list when "@" was typed, cuts it by the letters after "@", and closes it when nothing fits. */
-  function lookForMention() {
-    const selection = getSelection();
-    const node = selection.focusNode;
-    const before = node?.nodeType === 3 ? node.textContent.slice(0, selection.focusOffset) : '';
-    const match = /(^|\s)@([a-z-]*)$/i.exec(before);
-    const all = choices();
-    const shown = match ? States.cutChoices(all, match[2]) : [];
-    if (!match || (!shown.length && (all.length || match[2]))) return closeMentions();
-    const lit = mentions ? Math.min(mentions.lit, Math.max(0, shown.length - 1)) : 0;
-    mentions ??= { el: html('<div class="mentions"></div>'), ghost: html('<span class="ghost"></span>') };
-    Object.assign(mentions, { node, at: before.length - match[2].length - 1, typed: match[2], shown, lit });
-    document.body.append(mentions.el, mentions.ghost);
-    drawMentions();
-  }
-
-  /** Draws the list under the cursor (above it when there is no room) and the grey rest of the lit name after the cursor. */
-  function drawMentions() {
-    const { el, ghost, shown, lit, typed: letters } = mentions;
-    el.innerHTML = shown.length
-      ? shown.map((choice, index) => `<a class="opt${index === lit ? ' lit' : ''}" data-pick-mention="${index}">${appIcon(choice.app)}<span class="nm">${esc(choice.name)}</span><span class="does" title="${esc(choice.does)}">${esc(choice.does)}</span></a>`).join('')
-      : `<p class="none">${esc(W.noAgent)}</p>`;
-    const box = getSelection().getRangeAt(0).getBoundingClientRect();
-    const below = box.bottom + 6 + el.offsetHeight <= innerHeight;
-    el.style.left = `${Math.max(8, Math.min(box.left, innerWidth - el.offsetWidth - 8))}px`;
-    el.style.top = `${below ? box.bottom + 6 : box.top - 6 - el.offsetHeight}px`;
-    ghost.textContent = shown[lit]?.name.slice(letters.length) ?? '';
-    const field = (mentions.node.nodeType === 1 ? mentions.node : mentions.node.parentElement)?.closest('[contenteditable], textarea, [data-field]');
-    const edge = field ? field.getBoundingClientRect().right - 4 : innerWidth - 8; // the rest of the name ends at the edge of the field
-    Object.assign(ghost.style, { left: `${box.right}px`, top: `${box.top}px`, height: `${box.height}px`, lineHeight: `${box.height}px`, maxWidth: `${Math.max(0, edge - box.right)}px` });
-    el.onmousedown = (event) => {
-      event.preventDefault();
-      const row = event.target.closest('[data-pick-mention]');
-      if (row) { mentions.lit = Number(row.dataset.pickMention); insertMention(); }
-    };
-  }
-
-  /** Up and Down move the lit row. */
-  function moveLit(step) {
-    const count = mentions.shown.length;
-    if (!count) return;
-    mentions.lit = (mentions.lit + step + count) % count;
-    drawMentions();
-  }
-
-  function closeMentions() {
-    mentions?.el.remove();
-    mentions?.ghost.remove();
-    mentions = null;
-  }
-
-  /** Puts the lit name into the text as one unit with a space after it, in place of "@" and what was typed after it; the picker goes to that choice. */
-  function insertMention() {
-    const { node, at, shown, lit } = mentions;
-    closeMentions();
-    const choice = shown[lit];
-    if (!choice) return;
-    const range = document.createRange();
-    range.setStart(node, at);
-    range.setEnd(node, getSelection().focusNode === node ? getSelection().focusOffset : node.textContent.length);
-    range.deleteContents();
-    const mention = html(`<span class="mention" contenteditable="false" data-mention="${esc(choice.name)}">@${esc(choice.name)}</span>`);
-    const space = document.createTextNode(' ');
-    range.insertNode(mention);
-    mention.after(space);
-    getSelection().collapse(space, 1);
-    const field = mention.closest('[data-field]');
-    typed[field.dataset.field] = field.innerHTML;
-    pick(States.choiceKey(choice.app === 'github' ? { app: 'github' } : choice));
-  }
 
   /**
    * The remark key as VS Code passes it on. When the page had the keyboard it took that key press itself already, and the copy from VS Code

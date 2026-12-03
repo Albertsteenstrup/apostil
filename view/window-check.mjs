@@ -905,6 +905,15 @@ try {
   // ---- 5. Comments: the key, a run of the session, the input box of VS Code, a file tab, a new session and its terminal, a node ----
   const boxField = '.cbox [data-field="new"]';
   const fieldFocused = (frame = stage) => frame.waitForFunction((selector) => document.activeElement?.matches(selector), boxField, { timeout: 8000 }).then(() => true, () => false);
+  /** Chooses where the open box sends in "Send to" ("claude-code:current" or "claude-code:new"), then puts the keyboard back in its field. */
+  const sendTo = async (frame, key) => {
+    const box = frame.locator('.cbox:not(.ask)');
+    await box.locator('[data-pick="app"]').click();
+    await box.locator(`[data-menu-app="${key.split(':')[0]}"]`).click();
+    await box.locator('[data-pick="session"]').click();
+    await box.locator(`[data-choice="${key}"]`).click();
+    await box.locator('[data-field="new"]').click();
+  };
   const closeCard = (frame = stage) => frame.locator('.cbox.card [data-close]').click({ timeout: 2000 }).catch(() => {});
   const cursorKnown = () => { const read = new Store(storeFolder); const state = read.appState(); read.close(); return JSON.stringify([state.file, state.lines]); };
   /** A click on a line of the diff editor. With `first`, the first click there: it waits until the extension has the place of the cursor, as a click in an editor also tells it that the pointer left the page. */
@@ -960,30 +969,21 @@ try {
     icon && noBoxYet && newCard && placed.beside && onPart?.state === 'open' && inCard === 1 && partMark === 1,
     `icon ${icon}; card ${JSON.stringify(placed)}; stored ${onPart?.state}; in the card ${inCard}; mark ${partMark}`);
 
-  // A comment with "@cl" lights claude-current, named after its session; the saved comment starts a run in that session at once, and its answer shows as a reply.
+  // A comment sent to this session in "Send to" starts a run in that session at once, and its answer shows as a reply.
   await pointAt(stage, 'b[data-part="routes"]');
   await page.keyboard.press('Meta+Shift+Period');
   await stage.locator('b[data-part="routes"]').first().click();
-  let option = '', does = '';
   if (await fieldFocused()) {
-    await page.keyboard.type('Log the opening hours that the run used. @cl', { delay: 2 });
-    option = await stage.locator('.mentions .opt.lit .nm').textContent({ timeout: 3000 }).catch(() => '');
-    if (!option) { // where the keys went, when the list of mentions did not come
-      const typed = await stage.locator(boxField).innerText().catch(() => 'no field');
-      const inPage = await stage.evaluate(() => `${document.activeElement?.tagName}.${document.activeElement?.className}`.slice(0, 80)).catch(() => 'no page');
-      const inWindow = await page.evaluate(() => { const el = document.activeElement; return `${el?.tagName}.${String(el?.className).slice(0, 60)} in ${el?.closest('.part, .editor-group-container, .quick-input-widget')?.className?.slice(0, 60) ?? 'no part'}`; });
-      console.log(`NOTE  "@cl" gave no list of mentions: the field holds "${typed}"; the keyboard is in ${inPage} of the page and in ${inWindow} of the window`);
-    }
-    does = await stage.locator('.mentions .opt.lit .does').textContent().catch(() => '');
-    await page.keyboard.press('Tab');
+    await sendTo(stage, 'claude-code:current');
+    await page.keyboard.type('Log the opening hours that the run used.', { delay: 2 });
     await page.keyboard.press('Enter');
   }
   const card = stage.locator('.cbox.card', { hasText: 'Log the opening hours that the run used.' }); // the card stays open on its thread
   const answered = await shown(card.locator('.msg.agent', { hasText: 'Answered by the stand-in.' }), 10000);
   const sent = remarks().find((remark) => remark.text.startsWith('Log the opening hours that the run used.'));
   const who = answered ? await card.locator('.msg.agent .who').last().textContent() : '';
-  check('"@cl" lights claude-current, named after its session; Tab writes it, the saved comment starts a run in that session at once, and its answer shows as a reply of Claude Code without a click',
-    option === 'claude-current' && does === `the session ${SESSION_NAME}` && sent?.to?.kind === 'current' && sent.text.endsWith('@claude-current') && answered && /^Claude Code/.test(who), `"${option}" (${does}); ${sent?.state}; ${who}`);
+  check('a comment sent to this session starts a run in that session at once, and its answer shows as a reply of Claude Code without a click',
+    sent?.to?.kind === 'current' && answered && /^Claude Code/.test(who), `${sent?.to?.kind}; ${sent?.state}; ${who}`);
   await shot('4-answer-as-a-reply');
   await closeCard();
 
@@ -1017,7 +1017,7 @@ try {
   check('in a file tab the key and a click on a code line open the comment card there; the comment on lines from the input box has its mark there, which opens its card',
     tabBox && cardOfLines === 'Is this loop covered by a test?', `box ${tabBox}; card "${cardOfLines}"`);
 
-  // A comment to "@claude-new" in a file tab runs the stand-in claude in a terminal with a session id of its own, and it answers; when that terminal has
+  // A comment to a new session of Claude Code in a file tab runs the stand-in claude in a terminal with a session id of its own, and it answers; when that terminal has
   // closed, the session link opens a terminal with "claude --resume <session>".
   await changeTab.click();
   await pointerToTop();
@@ -1029,7 +1029,7 @@ try {
   await pointAt(big, bigLine);
   await page.keyboard.press('Meta+Shift+Period');
   await big.locator(bigLine).click();
-  if (await fieldFocused(big)) { await page.keyboard.type('Check the index. @claude-n', { delay: 2 }); await page.keyboard.press('Tab'); await page.keyboard.press('Enter'); }
+  if (await fieldFocused(big)) { await sendTo(big, 'claude-code:new'); await page.keyboard.type('Check the index.', { delay: 2 }); await page.keyboard.press('Enter'); }
   const runCard = big.locator('.cbox.card', { hasText: 'Check the index.' }); // the card stays open on its thread
   const answeredRun = await shown(runCard.locator('.msg', { hasText: 'Answered by the stand-in.' }), 15000);
   const stored = await until(() => { const one = remarks().find((remark) => remark.text.startsWith('Check the index.')); return one?.run?.session && one; });
@@ -1037,7 +1037,7 @@ try {
   const resumed = page.locator('.xterm-rows', { hasText: `claude --resume ${stored?.run?.session}` }).first();
   const terminal = await resumed.waitFor({ timeout: 8000 }).then(() => resumed.textContent(), () => '');
   const sessionArg = readFileSync(runs, 'utf8').split(RUN).find((one) => one.includes('Check the index.'))?.split('\n').find((_, at, all) => all[at - 1] === '--session-id');
-  check('a comment to @claude-new runs the stand-in claude in a terminal with a session id of its own, which the remark keeps, and it answers; the session link then opens a terminal with "claude --resume <session>"',
+  check('a comment to a new session of Claude Code runs the stand-in claude in a terminal with a session id of its own, which the remark keeps, and it answers; the session link then opens a terminal with "claude --resume <session>"',
     answeredRun && !!stored?.run?.session && sessionArg === stored.run.session && terminal.includes(`claude --resume ${stored.run.session}`), `answered ${answeredRun}; session ${stored?.run?.session}; argument ${sessionArg}; terminal "${terminal.trim().slice(0, 100)}"`);
   await shot('4b-session-link-opens-a-terminal');
   await command('View: Toggle Panel Visibility');
@@ -1053,8 +1053,8 @@ try {
   let nodeWords = '';
   if (await fieldFocused()) {
     nodeWords = await stage.locator('.cbox .where').getAttribute('title'); // the head of the card shows the place short, its tooltip in full
-    await page.keyboard.type('Explain this. @claude-n', { delay: 2 });
-    await page.keyboard.press('Tab');
+    await sendTo(stage, 'claude-code:new');
+    await page.keyboard.type('Explain this.', { delay: 2 });
     await page.keyboard.press('Enter');
   }
   const nodeRemark = await until(() => { const one = remarks().find((remark) => remark.text.startsWith('Explain this.')); return one?.state === 'done' && one; }, 15000);

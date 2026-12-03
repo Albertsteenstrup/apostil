@@ -476,18 +476,9 @@ p.fact{margin:0;padding:8px 12px;color:var(--muted)} /* what a file is, in one l
 .cbox.ask a{color:var(--tealink)}
 .cbox.ask a:hover{text-decoration:underline;text-underline-offset:3px}
 .tx{margin-top:2px;color:var(--ink);white-space:pre-wrap;overflow-wrap:anywhere}
-.mention{color:var(--tealink);font-weight:500}
 .field{margin-top:8px;padding:5px 8px;min-height:28px;border:1px solid var(--fieldline);border-radius:6px;background:var(--field);color:var(--ink);white-space:pre-wrap;overflow-wrap:anywhere;outline:none;cursor:text}
 .field:focus{border-color:var(--focus)}
 .field:empty::before{content:attr(data-placeholder);color:var(--faint)}
-.mentions{position:fixed;z-index:30;min-width:220px;max-width:calc(100vw - 16px);background:var(--card);border:1px solid var(--line2);border-radius:8px;box-shadow:var(--shadow);padding:4px 0}
-.mentions .opt{display:flex;align-items:center;gap:8px;padding:5px 12px}
-.mentions .opt.lit{background:var(--seg)}
-.mentions .opt .icon{width:14px;height:14px;flex:none}
-.mentions .opt .nm{flex:none;color:var(--ink)}
-.mentions .opt .does{margin-left:auto;padding-left:14px;min-width:0;max-width:240px;overflow:hidden;text-overflow:ellipsis;color:var(--muted);font-size:var(--small);white-space:nowrap}
-.ghost{position:fixed;z-index:30;pointer-events:none;color:var(--faint);font:var(--size) var(--sans);white-space:pre;overflow:hidden}
-.mentions .none{padding:5px 12px;color:var(--muted);font-size:var(--small)}
 /* The count of open comments in the top bar, beside the switch of views, and the list of all comments under it, not open by default. */
 .cmc{display:inline-flex;align-items:center;gap:5px;margin:-3px 0 -3px 14px;padding:3px 8px;border-radius:13px;color:var(--soft);font-size:var(--small);font-weight:600;line-height:1;cursor:pointer;flex:none}
 .cmc .cmi{width:15px;height:15px;overflow:visible}
@@ -1180,10 +1171,9 @@ div.nomap .runpick{margin:0 0 8px}
 .pcdo{display:flex;align-items:center;gap:14px;margin-top:12px}
 .pcdo .ghr{margin-top:0}
 @media (max-width:560px){.pcm{grid-template-columns:1fr}.pch{flex-wrap:wrap}}
-/* the comment box on code: the quiet line about "@github" */
+/* the comment box on code: the quiet line about GitHub */
 .cbline{margin:6px 0 0;color:var(--muted);font-size:var(--small);overflow-wrap:anywhere}
 .cbline.err{color:var(--del)}
-.mentions .opt .ico{flex:none;margin:0}
 /* "Classic": the conversation tab of GitHub */
 .conv.classic .cwrap{display:block}
 .conv.classic .cside{margin-top:12px;padding:6px 12px;border:1px solid var(--line);border-radius:8px;font-size:var(--small);display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));column-gap:20px}

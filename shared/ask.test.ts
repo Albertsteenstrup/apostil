@@ -11,7 +11,7 @@ const known = (app: string, session: string | undefined, at: string): KnownSessi
 
 test('the session that words go to: on the page of a change its session, elsewhere the newest that Apostil knows in the repo and that a run can continue, else a new session of the app of the press', () => {
   const installed = ['claude-code', 'codex'];
-  // On the page of a change: the session that made the change, as "@claude-current"; a newer known session does not count there.
+  // On the page of a change: the session that made the change; a newer known session does not count there.
   const sessions = [known('codex', 'made-up-thread-0002', '10:00')];
   assert.deepEqual(askTo(sessions, installed, 'claude-code', { agent: CHANGE, folder: '/made-up/change' }), { kind: 'current', agent: CHANGE, folder: '/made-up/change', ofChange: true });
   // A session of the change that no run can continue (only its id in the desktop app), or of an app that is not installed: a new session.

@@ -11,7 +11,7 @@ import { agentsNeedSetup, ChangeList, repoPullsLater } from './change-list';
 import { pullBadge } from '../shared/pull-requests';
 import type { RepoPulls } from '../shared/repo-pulls';
 import { installedApps } from '../shared/agents';
-import { BaseText, ChangePage, mentionIn, type NewRemark, type RemarkAction } from './change-page';
+import { BaseText, ChangePage, type NewRemark, type RemarkAction } from './change-page';
 import { registerFirstStart } from './first-start';
 import { registerReportIssue } from './report-issue';
 import { rowOfFileInFront, TreeFocus, treeSteps, type TreeEnd, type TreeStep } from './files-follow';
@@ -165,8 +165,8 @@ export function activate(context: vscode.ExtensionContext) {
     const changeId = currentChange();
     if (!file || changeId === undefined) return true;
     const label = `File ${file}`;
-    const text = await vscode.window.showInputBox({ title: label, prompt: 'Comment on the whole file, or @claude-current to send it to the agent' });
-    if (text?.trim()) page.saveRemark({ type: 'remark', target: { kind: 'file', file, label }, text: text.trim(), to: mentionIn(text) }, changeId);
+    const text = await vscode.window.showInputBox({ title: label, prompt: 'Comment on the whole file' });
+    if (text?.trim()) page.saveRemark({ type: 'remark', target: { kind: 'file', file, label }, text: text.trim() }, changeId);
     return true;
   };
 
@@ -182,8 +182,8 @@ export function activate(context: vscode.ExtensionContext) {
     const end = editor.selection.end.character === 0 && editor.selection.end.line > editor.selection.start.line ? editor.selection.end.line : editor.selection.end.line + 1;
     const lines: [number, number] = [editor.selection.start.line + 1, end];
     const label = `${file}, ${lines[0] === lines[1] ? `line ${lines[0]}` : `lines ${lines[0]}–${lines[1]}`}`;
-    const text = await vscode.window.showInputBox({ title: label, prompt: 'Comment, or @claude-current to send it to the agent' });
-    if (text?.trim()) page.saveRemark({ type: 'remark', target: { kind: 'lines', file, lines, label }, text: text.trim(), to: mentionIn(text) }, changeId);
+    const text = await vscode.window.showInputBox({ title: label, prompt: 'Comment' });
+    if (text?.trim()) page.saveRemark({ type: 'remark', target: { kind: 'lines', file, lines, label }, text: text.trim() }, changeId);
   };
 
   const filesView = vscode.window.createTreeView('apostil.files', { treeDataProvider: files });

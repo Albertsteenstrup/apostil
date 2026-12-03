@@ -25,7 +25,7 @@ export type AskTo = { kind: 'current'; agent: AgentSession; folder?: string; ofC
 const canContinue = (agent: AgentSession | undefined, installed: string[]): agent is AgentSession => !!agent && installed.includes(agent.app) && !!resumeCommand(agent, '');
 
 /**
- * Where words for an agent go. On the page of a change (`change`), the session that made it, as "@claude-current" does; elsewhere the newest session
+ * Where words for an agent go. On the page of a change (`change`), the session that made it; elsewhere the newest session
  * that Apostil knows in this repo. Only a session that a run can continue, of an installed app. With none, a new session of `app`, the app of
  * appToStart (shared/map-app.ts). Undefined when no app can be started: the words then stay as text.
  */

@@ -334,37 +334,16 @@ try {
     JSON.stringify({ emptyGone, asked, keptText, discarded }));
   await drawn(() => page.evaluate((before) => { Object.assign(App.page, before); App.render(); }, kept));
 
-  // ----- "@" and the agents -----
-  // "@" lists whom a comment can go to; letters cut the list, the grey rest of the lit name follows the cursor, Tab writes it.
-  const listed = () => page.$$eval('.mentions .opt', (rows) => rows.map((row) => row.querySelector('.nm').textContent).join());
+  // ----- the agents -----
+  // The picker says whom a comment goes to; "@" is a plain letter that opens no list.
   await keyOn(`${changeSection} b[data-part="tables"]`);
   await page.keyboard.type('Log the opening hours that the run used. @');
-  const mention = {};
-  mention.rows = await page.$$eval('.mentions .opt', (all) => all.map((row) => `${row.querySelector('.nm').textContent} | ${row.querySelector('.does').textContent} | ${row.querySelector('img.icon')?.getAttribute('src')}`).join('\n'));
-  await page.keyboard.type('c');
-  mention.cut = await listed();
-  await page.keyboard.type('l');
-  mention.ghost = await page.evaluate(() => {
-    const rest = document.querySelector('.ghost');
-    const caret = getSelection().getRangeAt(0).getBoundingClientRect();
-    return { text: rest?.textContent, color: rest && getComputedStyle(rest).color, at: rest && Math.abs(rest.getBoundingClientRect().left - caret.right) < 2 };
-  });
-  await shot('11c-mention-list-in-the-box');
-  await page.keyboard.press('ArrowDown');
-  mention.movedGhost = await page.textContent('.ghost').catch(() => '');
-  mention.movedLit = await page.textContent('.mentions .opt.lit .nm').catch(() => '');
-  await page.keyboard.press('ArrowUp');
-  await page.keyboard.press('Tab');
-  mention.written = await page.$eval(boxField, (field) => {
-    const one = field.querySelector('[data-mention]');
-    return { text: one?.textContent, color: one && getComputedStyle(one).color, after: one?.nextSibling?.textContent, list: !!document.querySelector('.mentions') };
-  });
-  check('typing @ in the box lists claude-current first, named after its session, then a new session of each installed app, each with its icon; @c cuts the list to three names, after @cl the grey rest "aude-current" follows the cursor, Down and Up move it, and Tab writes @claude-current and a space as one unit in the teal ink',
-    mention.rows === ['claude-current | the session Made-up session name | agents/claude-code.svg', 'claude-new | a new session | agents/claude-code.svg',
-      'codex-new | a new session | agents/codex.svg', 'opencode-new | a new session | agents/opencode.svg'].join('\n')
-      && mention.cut === 'claude-current,claude-new,codex-new' && mention.ghost.text === 'aude-current' && mention.ghost.color === 'rgb(154, 151, 143)' && mention.ghost.at
-      && mention.movedLit === 'claude-new' && mention.movedGhost === 'aude-new' && mention.written.text === '@claude-current' && mention.written.color === 'rgb(11, 95, 88)' && mention.written.after === ' ' && !mention.written.list,
-    JSON.stringify(mention));
+  const noList = await page.evaluate(() => !document.querySelector('.mentions') && !document.querySelector('[data-mention]'));
+  check('typing @ in the box opens no list and writes no mention', noList);
+  for (const pick of ['.cbox [data-pick="app"]', '.cbox [data-menu-app="claude-code"]']) await page.$eval(pick, (el) => el.click());
+  await page.focus(boxField);
+  await page.keyboard.press('End');
+  await page.keyboard.type(' ');
   await page.keyboard.type('please');
   await page.keyboard.press('Shift+Enter');
   await page.keyboard.type('Thanks.');
@@ -374,8 +353,8 @@ try {
   const sent = (await sentRemarks()).pop();
   const sentState = (await cardNow())?.state ?? '';
   await closeCard();
-  check('Shift+Enter makes a new line; the comment with @claude-current is sent to that session; as a file in a browser nothing can run, so it waits, with "Start a run"',
-    twoLines && sent?.to?.app === 'claude-code' && sent.to.kind === 'current' && /^Log the opening hours that the run used\. @claude-current please\s+Thanks\.$/.test(sent.text)
+  check('Shift+Enter makes a new line; the comment goes to the session that the picker shows; as a file in a browser nothing can run, so it waits, with "Start a run"',
+    twoLines && sent?.to?.app === 'claude-code' && sent.to.kind === 'current' && /^Log the opening hours that the run used\. @ please\s+Thanks\.$/.test(sent.text)
       && /^waiting for Claude Code · this session · Start a run · Opus 5\.5 · Extra$/.test(sentState.trim()), `${JSON.stringify(sent?.text)}; ${sentState}`);
 
   // ----- the states of a thread -----
@@ -559,20 +538,6 @@ try {
     lineMark.onFirst && !lineMark.onSecond && lineMark.afterText && lineMark.rowHeight === lineMark.nextHeight && codeCard.text === 'Is this loop covered?' && codeCard.near === `${first},${first + 1}` && codeCard.beside && codeCard.nearAfter === 0,
     JSON.stringify({ lineMark, codeCard }));
   await drawn(() => page.click('#crumb a[data-trail="1"]'));
-
-  // With no session and no connected app the list says so and offers nothing; Esc closes the box.
-  const saved = await page.evaluate(() => { const before = { agent: App.page.agent, apps: App.page.apps }; Object.assign(App.page, { agent: undefined, apps: [] }); return before; });
-  await keyOn(`${changeSection} b[data-part="routes"]`);
-  await page.keyboard.type('@');
-  const noSession = await page.textContent('.mentions').catch(() => '');
-  const options = await page.$$eval('.mentions .opt', (all) => all.length);
-  await page.keyboard.press('Escape');
-  await page.keyboard.press('Escape');
-  await noBox();
-  const dropped = await page.$$eval('.cbox', (all) => all.length);
-  await page.evaluate((before) => Object.assign(App.page, before), saved);
-  check('with no session and no connected app the @ list says so in one line and offers nothing, and Esc closes the box',
-    noSession === 'No agent to send to: this change has no known session, and no agent app is connected.' && options === 0 && dropped === 0, noSession);
 
   // At 370 px the card fits the tab: a picture for a person to look at.
   if (process.argv.includes('--pictures')) {

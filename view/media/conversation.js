@@ -1004,16 +1004,15 @@ const Conversation = (() => {
     pending: (count) => `Your review is not sent: ${plural(count, 'comment')}`,
     locked: 'This conversation is locked. Nothing can be written here.',
     example: 'example',
-    // The comment box on code: the choice "@github", and why it is not offered.
+    // The comment box on code: the choice of GitHub, and why it is not offered.
     github: (number) => `a comment on pull request #${number}`,
     githubThread: 'an answer in its thread on GitHub',
-    githubHint: (number) => `Type @github to post it on pull request #${number}.`,
     intoReview: 'This goes into your review that is not sent yet.',
     notAtHead: 'The branch here is not at the commit of the pull request. Pull or push first.',
     dirty: 'This file has changes here that are not committed, so its line numbers differ from GitHub.',
     notInDiff: (number, one) => `GitHub takes a comment only on lines of its diff. ${one ? 'This line is' : 'These lines are'} not in the diff of pull request #${number}.`,
     lockedPull: (number) => `The conversation of pull request #${number} is locked.`,
-    onlyGitHub: 'On this page a comment goes only to GitHub: type @github.',
+    onlyGitHub: 'On this page a comment goes only to GitHub: choose it under "Send to".',
     // A suggested change, with GitHub's own words.
     suggested: 'Suggested change', commitSuggestion: 'Commit suggestion', commitBatch: (count) => `Commit suggestions (${count})`,
     batch: 'Add suggestion to batch', unbatch: 'Remove from batch',
@@ -1586,7 +1585,7 @@ const Conversation = (() => {
     return { ok: true };
   }
 
-  // ----- the comment box on code: the choice "@github" -----
+  // ----- the comment box on code: the choice of GitHub -----
 
   /**
    * Whether a comment on code lines can go to the open pull request: { pull, side } when it can, { why } when it cannot, and null when there
@@ -1606,15 +1605,15 @@ const Conversation = (() => {
     return { pull, side: target.removed ? 'LEFT' : 'RIGHT' };
   }
 
-  /** The quiet line of the comment box about "@github": that it exists, or why it is not offered; '' when there is nothing to say. */
+  /** The quiet line of the comment box about GitHub: why it is not offered, or that the comment goes into the review not sent yet; '' when there is nothing to say. */
   function codeLine(target) {
     const found = codeTarget(target);
     if (!found) return '';
     if (found.why) return found.why;
-    return `${WRITE.githubHint(found.pull.number)}${found.pull.pending ? ` ${WRITE.intoReview}` : ''}`;
+    return found.pull.pending ? WRITE.intoReview : '';
   }
 
-  /** The choice "@github" for the list of "@", when a comment on these lines can go to the pull request. */
+  /** The choice of GitHub for the picker, when a comment on these lines can go to the pull request. */
   function githubChoice(target) {
     const found = codeTarget(target);
     return found?.pull ? { app: 'github', kind: 'pull', name: 'github', does: WRITE.github(found.pull.number) } : null;
@@ -1636,7 +1635,7 @@ const Conversation = (() => {
   /** The thread on code that a message stands in, when he may answer there; undefined for a message of the conversation itself. */
   const messageThread = (pull, target) => (target.message?.thread ? threadById(pull, target.message.thread) : undefined);
 
-  /** The choice "@github" for a comment on a message: an answer in its thread on code, else a comment on the pull request. Null when GitHub takes neither. */
+  /** The choice of GitHub for a comment on a message: an answer in its thread on code, else a comment on the pull request. Null when GitHub takes neither. */
   function messageChoice(target) {
     const pull = shownRead()?.pull;
     if (!pull?.open || !pull.id || pull.locked || target?.kind !== 'message') return null;

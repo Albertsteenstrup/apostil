@@ -186,15 +186,6 @@ interface View {
   waiting: Posted[];
 }
 
-// The app of each word in a mention.
-const MENTION_APPS: Record<string, string> = { claude: 'claude-code', codex: 'codex', antigravity: 'antigravity', opencode: 'opencode' };
-
-/** Whom a comment typed into VS Code's input box goes to, from its first mention. */
-export function mentionIn(text: string): RemarkTo | undefined {
-  const match = /(?:^|\s)@(claude|codex|antigravity|opencode)-(current|new)\b/.exec(text);
-  return match ? { app: MENTION_APPS[match[1]], kind: match[2] as 'current' | 'new' } : undefined;
-}
-
 /** The tab with one change and the tabs of its files. Opening another change reuses the page and closes the file tabs. */
 export class ChangePage implements vscode.CustomReadonlyEditorProvider {
   static fileEditor = 'apostil.file';

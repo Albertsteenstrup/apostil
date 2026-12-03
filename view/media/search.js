@@ -51,8 +51,8 @@ const Search = (() => {
 
   // ----- what a row and its pull requests can be found by -----
 
-  /** The words of an agent app: the word of its mention ("claude") and its id ("claude-code"). */
-  const agentWords = (agent) => (agent ? [...new Set([Words.MENTION_WORDS[agent.app] ?? agent.app, agent.app])] : []);
+  /** The words of an agent app: its short word ("claude") and its id ("claude-code"). */
+  const agentWords = (agent) => (agent ? [...new Set([Words.APP_WORDS[agent.app] ?? agent.app, agent.app])] : []);
   /** The values of each filter that a pull request has. */
   const factsOf = (pull) => ({
     author: pull.author ? [pull.author.login] : [],

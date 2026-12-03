@@ -652,7 +652,7 @@ export interface DiffRanges {
   left: [number, number][];
 }
 
-/** What the comment box needs to offer "@github": the code here is at the head commit, the files changed here and not committed, and the lines of the diff. */
+/** What the comment box needs to offer GitHub: the code here is at the head commit, the files changed here and not committed, and the lines of the diff. */
 export interface PullLines {
   atHead: boolean;
   dirty: string[];

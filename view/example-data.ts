@@ -52,8 +52,8 @@ const remarkOn = (id: number, index: number, text: string, more: Partial<Remark>
 };
 const remarks: Remark[] = [
   remarkOn(1, 0, 'Does the tab show the pickup day in the time of the branch?', {}),
-  remarkOn(2, 1, 'Return 404, not 400, when the hold does not exist. @claude-current', { state: 'sent', to: { app: 'claude-code', kind: 'current' } }),
-  remarkOn(3, 2, 'Why is the pickup day set before the mail is sent? @claude-current', { state: 'running', to: { app: 'claude-code', kind: 'current' }, run: { session: agent.session, startedAt: minutesAgo(4) } }),
+  remarkOn(2, 1, 'Return 404, not 400, when the hold does not exist.', { state: 'sent', to: { app: 'claude-code', kind: 'current' } }),
+  remarkOn(3, 2, 'Why is the pickup day set before the mail is sent?', { state: 'running', to: { app: 'claude-code', kind: 'current' }, run: { session: agent.session, startedAt: minutesAgo(4) } }),
   remarkOn(4, 3, 'Is the shelf tested with an empty list?', {
     state: 'done', answeredAt: minutesAgo(2),
     answer: 'Added a test for an empty shelf in ReadyShelf.test.tsx. The shelf now says "No copy waits for a member".',

@@ -387,22 +387,7 @@ test('a reply in a thread whose comment went to a new session goes on in that se
   assert.equal(States.remarkLine({ ...lead, state: 'running', answer: undefined }, undefined, false).text, 'Claude Code · new session is working');
 });
 
-test('@ offers the session of the change first, then a new session of each connected app, and letters cut the list; the pull requests of a row fold after two lines', () => {
-  const names = (agent: unknown, apps: string[]) => States.mentionChoices(agent, apps).map((choice: { name: string }) => choice.name);
-  const claude = { app: 'claude-code', session: 's1' };
-  const all = ['claude-code', 'codex', 'antigravity', 'opencode'];
-  assert.deepEqual(names(claude, all), ['claude-current', 'claude-new', 'codex-new', 'antigravity-new', 'opencode-new']);
-  assert.deepEqual(names({ app: 'claude-code' }, ['codex', 'claude-code']), ['claude-new', 'codex-new']); // no session: no current
-  assert.deepEqual(names(undefined, ['opencode']), ['opencode-new']);
-  assert.deepEqual(names({ app: 'codex', session: 't1' }, []), []); // codex is not connected: its session is not offered
-  const choices = States.mentionChoices(claude, all);
-  assert.deepEqual(States.cutChoices(choices, 'c').map((choice: { name: string }) => choice.name), ['claude-current', 'claude-new', 'codex-new']);
-  assert.deepEqual(States.cutChoices(choices, 'Cl').map((choice: { name: string }) => choice.name), ['claude-current', 'claude-new']);
-  assert.deepEqual(States.cutChoices(choices, 'x'), []);
-  assert.equal(choices[0].does, 'the session that made this change');
-  assert.equal(choices[1].does, 'a new session');
-  assert.equal(States.mentionChoices({ ...claude, name: 'VS Code repo understanding tool' }, ['claude-code'])[0].does, 'the session VS Code repo understanding tool');
-
+test('the pull requests of a row fold after two lines', () => {
   // The pull requests of a row fold after two lines; each row counts for itself.
   const pr = (number: number) => ({ number });
   assert.deepEqual(States.foldPulls([pr(12), pr(11)]), { shown: [pr(12), pr(11)], more: 0 });

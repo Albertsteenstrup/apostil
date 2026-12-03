@@ -32,7 +32,6 @@ const States = (() => {
     openPoints: 'Open points',
     goneFromDiagram: 'no longer in the diagram',
     changedFiles: 'changed:',
-    noAgent: 'No agent to send to: this change has no known session, and no agent app is connected.',
     // The card of a comment and the picker of where it goes
     writeComment: 'Write a comment…',
     writeReply: 'Write a reply…',
@@ -56,11 +55,8 @@ const States = (() => {
     changedCount: (n) => `Changed ${count(n, 'file', 'files')}`,
     openPoint: 'Open point',
     noteToNoAgent: 'a note, sent to no agent',
-    thisSession: 'the session that made this change',
     placeThis: 'this session',
     placeNew: 'new session',
-    namedSession: (name) => `the session ${name}`,
-    newSession: 'a new session',
     waitingFor: (name) => `waiting for ${name}`,
     isWorking: (name) => `${name} is working`,
     fold: 'Fold the comments',
@@ -91,28 +87,11 @@ const States = (() => {
 
   // The dots: "pulse" is the one moving thing and pulses slowly; "teal" is a filled teal dot; none else.
 
-  // The word of each app in a mention, in the order that "@" offers them.
-  const MENTION_WORDS = { 'claude-code': 'claude', codex: 'codex', antigravity: 'antigravity', opencode: 'opencode' };
+  // The word of each agent app, in the order that the picker offers them.
+  const APP_WORDS = { 'claude-code': 'claude', codex: 'codex', antigravity: 'antigravity', opencode: 'opencode' };
 
-  /** The one word of a mention: "claude-current" or "codex-new". */
-  const mentionName = (to) => `${MENTION_WORDS[to.app] ?? to.app}-${to.kind}`;
-
-  /** True when the change has a session of its own in an app that "@" knows. */
-  const hasSession = (agent) => !!(agent && (agent.session || agent.hostSession) && MENTION_WORDS[agent.app]);
-
-  /**
-   * What "@" offers: the session that made the change first, when it has one in a connected app; then a new session of each connected app.
-   * agent: the agent of the change; apps: the connected apps (on the path, with the skills of Apostil).
-   */
-  function mentionChoices(agent, apps) {
-    const current = hasSession(agent) && apps.includes(agent.app) ? [{ app: agent.app, kind: 'current' }] : [];
-    const fresh = Object.keys(MENTION_WORDS).filter((app) => apps.includes(app)).map((app) => ({ app, kind: 'new' }));
-    const named = agent?.name ? WORDS.namedSession(agent.name) : WORDS.thisSession;
-    return [...current, ...fresh].map((to) => ({ ...to, name: mentionName(to), does: to.kind === 'current' ? named : WORDS.newSession }));
-  }
-
-  /** The choices whose name starts with what was typed after "@". */
-  const cutChoices = (choices, typed) => choices.filter((choice) => choice.name.startsWith(typed.toLowerCase()));
+  /** True when the change has a session of its own in an app that the picker knows. */
+  const hasSession = (agent) => !!(agent && (agent.session || agent.hostSession) && APP_WORDS[agent.app]);
 
   const MINUTE = 60_000;
   /** How long ago a time was, in short words: "just now", "4 min ago", "3 hours ago", "2 days ago". */
@@ -195,7 +174,7 @@ const States = (() => {
         { key: `${app}:new`, app, to: { app, kind: 'new' }, words: WORDS.choiceNew, sub: '', run: choiceRun(app, menu), list },
       ];
     };
-    return [...apps.filter((app) => MENTION_WORDS[app]).flatMap(ofApp), ...gitHub, { key: 'none', app: '', to: null, words: WORDS.choiceNone, sub: '', run: null }];
+    return [...apps.filter((app) => APP_WORDS[app]).flatMap(ofApp), ...gitHub, { key: 'none', app: '', to: null, words: WORDS.choiceNone, sub: '', run: null }];
   }
 
   /** The key of the choice that a remark was sent to: "claude-code:current", "codex:session:<id>", "github"; "none" for a note. */
@@ -255,7 +234,7 @@ const States = (() => {
   /**
    * What a remark shows under its text, in the words of the picker: "Claude Code · this session is working", "waiting for Codex · new session".
    * agent: the agent of the change ({ hostSession, link, canResume }); listening: its session has a live waiter.
-   * way: what the owner can do next: "listening", "connect", "start" or none. A reply with the mention sends again.
+   * way: what the owner can do next: "listening", "connect", "start" or none.
    * An answer of a known session names it: "answered by Claude Code · \"Fix the team\"".
    */
   function remarkLine(remark, agent, listening) {
@@ -355,7 +334,7 @@ const States = (() => {
     + `${state !== 'note' && AGENT_WORDS[app] ? `<img src="agents/${app}.svg" alt="${esc(AGENT_WORDS[app])}">` : ''}${count > 1 ? `<b class="n">${count}</b>` : ''}</i>`;
 
   return {
-    WORDS, MENTION_WORDS, agoWords, mentionChoices, cutChoices, sessionTo, sendChoices, choiceKey, startChoice, choiceWords, sessionWords, forWords, rowLine, rowState, remarkLine,
+    WORDS, APP_WORDS, agoWords, sessionTo, sendChoices, choiceKey, startChoice, choiceWords, sessionWords, forWords, rowLine, rowState, remarkLine,
     effortWord, nearestEffort, runWords,
     threadLead, threadState, markState, foldPulls, foldRows, stackOrder, lineHtml, markHtml, bubbleSvg, BUBBLE_PATH, pullTip, pullIcon,
   };

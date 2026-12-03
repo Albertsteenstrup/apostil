@@ -865,18 +865,14 @@ try {
     return { x: point.x * m.a + point.y * m.c + m.e, y: point.x * m.b + point.y * m.d + m.f, rk: hit.dataset.rk };
   });
   const onMapArrow = await homeStick(arrowSpot);
-  await home.keyboard.type('@');
-  const mapChoices = await home.$$eval('.mentions .opt .nm', (all) => all.map((el) => el.textContent)).catch(() => []);
-  await home.keyboard.press('Escape');
   await home.keyboard.type('Why this arrow?');
   await home.keyboard.press('Enter');
   await home.waitForFunction(() => window.apostilSent.some((message) => message.type === 'remark' && message.target.kind === 'edge'), null, { timeout: 3000 }).catch(() => {});
   const arrowTarget = (await mapSent()).at(-1);
   await home.keyboard.press('Escape');
-  check('under the comment pointer a node and an arrow of the map have the outline, a click opens the card that names them, and Enter saves the comment: the card on its thread and a mark on the node, an arrow named by its two ends; on Home "@" offers only a new session of each installed app',
+  check('under the comment pointer a node and an arrow of the map have the outline, a click opens the card that names them, and Enter saves the comment: the card on its thread and a mark on the node, an arrow named by its two ends',
     onMapNode.outline.join() === 'node:lib-top:lending' && /^Node "Lending", diagram "The library app and its parts"$/.test(onMapNode.where) && nodeCard === 1 && nodeCircle === 1 && nodeTarget?.node === 'lending'
-      && onMapArrow.outline.join() === arrowSpot.rk && /^Arrow "/.test(onMapArrow.where) && arrowTarget?.kind === 'edge' && arrowTarget.diagram === 'lib-top'
-      && mapChoices.join() === 'claude-new,codex-new,opencode-new', JSON.stringify({ onMapNode, nodeCard, nodeCircle, nodeTarget, onMapArrow, arrowTarget, mapChoices }));
+      && onMapArrow.outline.join() === arrowSpot.rk && /^Arrow "/.test(onMapArrow.where) && arrowTarget?.kind === 'edge' && arrowTarget.diagram === 'lib-top', JSON.stringify({ onMapNode, nodeCard, nodeCircle, nodeTarget, onMapArrow, arrowTarget }));
 
   // In a low tab Home scrolls: the card of a comment on the whole map scrolls with the page, out of view too, and after a drag of its head it keeps its new place on the page.
   const low = await newPage({ viewport: { width: 1400, height: 500 } });

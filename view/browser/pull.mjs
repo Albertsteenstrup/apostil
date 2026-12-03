@@ -1131,7 +1131,7 @@ try {
     && /^Apostil could not get the commits of this pull request: fatal: could not read from the remote\. Get them with git fetch origin pull\/35\/head, then open it again\.$/.test(fetchLines.failed), JSON.stringify(fetchLines));
   await pullOnly.close();
 
-  // ----- "@github" in the comment box on code: in the open diffs of the list of "Diagram" ("Diffs" opens no diff), on an added line,
+  // ----- GitHub in the comment box on code: in the open diffs of the list of "Diagram" ("Diffs" opens no diff), on an added line,
   // a removed line and a range; in a file tab; and where it is not offered -----
   const code = await newPage({ viewport: { width: 1400, height: 900 }, deviceScaleFactor: 2 });
   code.on('pageerror', (error) => errors.push(error.message));
@@ -1178,17 +1178,24 @@ try {
     const box = document.querySelector('.cbox:not(.ask)');
     return box ? { where: box.querySelector('.where')?.textContent, line: box.querySelector('.cbline')?.hidden ? '' : box.querySelector('.cbline')?.textContent, error: box.querySelector('.cbline')?.classList.contains('err'), text: box.querySelector('[data-field]').innerText.trim() } : null;
   });
-  const choicesNow = () => code.$$eval('.mentions .opt', (rows) => rows.map((row) => `${row.querySelector('.nm').textContent} | ${row.querySelector('.does').textContent}`));
-  /** Types "@gi", picks "@github" with Enter, types the text and sends with Enter; waits until the box closed, or says that GitHub refused it. */
-  const sendWithGitHub = async (text) => {
-    await code.keyboard.type('@gi');
-    await code.waitForSelector('.mentions .opt', { timeout: 3000 });
-    const offered = await choicesNow();
-    const before = (await codeWrites()).length;
-    await code.keyboard.press('Enter');
-    await code.keyboard.type(text);
-    await code.keyboard.press('Enter');
-    await code.waitForFunction((n) => window.apostilSent.filter((message) => message.type === 'write').length > n && (!document.querySelector('.cbox') || !!document.querySelector('.cbox .cbline.err')), before, { timeout: 3000 });
+  /** The rows of the menu of the app in the box's "Send to"; the menu closes again. */
+  const clickIn = (page, selector) => page.$eval(selector, (el) => el.click()); // the card can stand partly out of the view
+  const choicesNow = async (page = code) => {
+    await clickIn(page, '.cbox [data-pick="app"]');
+    const rows = await page.$$eval('.cbox .pmenu .pi', (all) => all.map((row) => row.textContent.trim()));
+    await clickIn(page, '.cbox [data-pick="app"]');
+    return rows;
+  };
+  /** Picks "The pull request on GitHub" in "Send to", types the text and sends with Enter; waits until the box closed, or says that GitHub refused it. */
+  const sendWithGitHub = async (text, page = code) => {
+    const offered = await choicesNow(page);
+    const before = await page.evaluate(() => window.apostilSent.filter((message) => message.type === 'write').length);
+    await clickIn(page, '.cbox [data-pick="app"]');
+    await clickIn(page, '.cbox .pmenu [data-choice="github"]');
+    await page.focus('.cbox [data-field="new"]');
+    await page.keyboard.type(text);
+    await page.keyboard.press('Enter');
+    await page.waitForFunction((n) => window.apostilSent.filter((message) => message.type === 'write').length > n && (!document.querySelector('.cbox') || !!document.querySelector('.cbox .cbline.err')), before, { timeout: 3000 });
     return offered;
   };
 
@@ -1198,8 +1205,8 @@ try {
   const addedOffered = await sendWithGitHub('Check the lock here.');
   const addedSent = (await codeWrites()).at(-1);
   const addedClosed = !(await code.$('.cbox'));
-  check('the comment box on an added line says that "@github" exists; "@" offers it as "a comment on pull request #12"; Enter posts it on that line, on the side of the file as it is now, at the head commit',
-    addedBox?.line === 'Type @github to post it on pull request #12.' && addedOffered.at(-1) === 'github | a comment on pull request #12' && addedClosed
+  check('on an added line "Send to" offers "The pull request on GitHub" and the box has no quiet line; Enter posts it on that line, on the side of the file as it is now, at the head commit',
+    addedBox?.line === '' && addedOffered.includes('The pull request on GitHub') && addedClosed
     && JSON.stringify(addedSent) === JSON.stringify({ kind: 'lines', pullId: 'made-up-pull-12', commit: '7c41b9e', lines: { path: SERVICE, line: 12, side: 'RIGHT' }, body: 'Check the lock here.' }),
     JSON.stringify({ addedBox, addedOffered, addedSent, addedClosed }));
 
@@ -1239,8 +1246,8 @@ try {
   const rangeBox = await boxState();
   await sendWithGitHub('These four lines belong in one function.');
   const rangeSent = (await codeWrites()).at(-1);
-  check('on a removed line the box offers "@github" too, and the comment goes on the old side, at the line of the file as it was; on a range of selected lines it goes on that range: the start line and the line, on one side',
-    /removed line/.test(removedBox?.where) && removedBox.line === 'Type @github to post it on pull request #12.'
+  check('on a removed line the box offers GitHub too, and the comment goes on the old side, at the line of the file as it was; on a range of selected lines it goes on that range: the start line and the line, on one side',
+    /removed line/.test(removedBox?.where) && removedBox.line === ''
     && JSON.stringify(removedSent?.lines) === JSON.stringify({ path: removedAt.file, line: Number(removedAt.old), side: 'LEFT' })
     && /lines 20–23/.test(rangeBox?.where) && JSON.stringify(rangeSent?.lines) === JSON.stringify({ path: SERVICE, line: 23, side: 'RIGHT', startLine: 20, startSide: 'RIGHT' }), JSON.stringify({ removedAt, removedBox, removedSent, rangeBox, rangeSent }));
 
@@ -1258,25 +1265,22 @@ try {
   await code.keyboard.press('Escape');
   const failedWrites = (await codeWrites()).length;
   check('with his review that is not sent yet the box says "This goes into your review that is not sent yet." and the comment goes into that review; a comment on code that GitHub refuses stays in the box with GitHub\'s sentence, and is not sent again',
-    pendingBox?.line === 'Type @github to post it on pull request #12. This goes into your review that is not sent yet.' && pendingSent?.pendingId === 'made-up-review-2'
+    pendingBox?.line === 'This goes into your review that is not sent yet.' && pendingSent?.pendingId === 'made-up-review-2'
     && failedBox?.error && failedBox.line === 'GitHub says: Line could not be resolved' && /This one fails\./.test(failedBox.text) && failedWrites === 5, JSON.stringify({ pendingBox, pendingSent, failedBox, failedWrites }));
 
   // Where it is not offered: a line outside the diff, and a branch that is not at the commit of the pull request.
   await code.evaluate(({ link, file }) => { window.keptLines = App.read[link].lines; App.read[link].lines = { ...window.keptLines, files: { ...window.keptLines.files, [file]: { right: [[1, 5]], left: [] } } }; }, { link: LINK, file: SERVICE });
   await boxOn(`.dfile[data-file="${SERVICE}"] .cn .l.add[data-line="12"]`);
   const outsideBox = await boxState();
-  await code.keyboard.type('@');
-  await code.waitForSelector('.mentions .opt', { timeout: 3000 });
   const outsideChoices = await choicesNow();
-  await code.keyboard.press('Escape');
   await code.keyboard.press('Escape');
   await code.evaluate((link) => { App.read[link].lines = { ...window.keptLines, atHead: false }; }, LINK);
   await boxOn(`.dfile[data-file="${SERVICE}"] .cn .l.add[data-line="12"]`);
   const behindBox = await boxState();
   await code.keyboard.press('Escape');
   await code.evaluate((link) => { App.read[link].lines = window.keptLines; }, LINK);
-  check('on a line outside the diff "@github" is not offered, and one quiet line says why; when the branch here is not at the commit of the pull request, one quiet line says so',
-    outsideBox?.line === 'GitHub takes a comment only on lines of its diff. This line is not in the diff of pull request #12.' && outsideChoices.length > 0 && !outsideChoices.some((one) => one.startsWith('github'))
+  check('on a line outside the diff GitHub is not offered, and one quiet line says why; when the branch here is not at the commit of the pull request, one quiet line says so',
+    outsideBox?.line === 'GitHub takes a comment only on lines of its diff. This line is not in the diff of pull request #12.' && outsideChoices.length > 0 && !outsideChoices.includes('The pull request on GitHub')
     && behindBox?.line === 'The branch here is not at the commit of the pull request. Pull or push first.', JSON.stringify({ outsideBox, outsideChoices, behindBox }));
   await code.close();
 
@@ -1290,14 +1294,9 @@ try {
   await tab.keyboard.press('Meta+Shift+Period');
   await tab.mouse.click(row.x, row.y);
   await tab.waitForSelector('.cbox [data-field="new"]', { timeout: 3000 });
-  await tab.keyboard.type('@gi');
-  await tab.waitForSelector('.mentions .opt', { timeout: 3000 });
-  await tab.keyboard.press('Enter');
-  await tab.keyboard.type('From the file tab.');
-  await tab.keyboard.press('Enter');
-  await tab.waitForFunction(() => window.apostilSent.some((message) => message.type === 'write'), null, { timeout: 3000 });
+  await sendWithGitHub('From the file tab.', tab);
   const tabSent = await tab.evaluate(() => window.apostilSent.filter((message) => message.type === 'write').at(-1)?.write);
-  check('in a file tab "@github" posts the comment on that line too', JSON.stringify(tabSent?.lines) === JSON.stringify({ path: SERVICE, line: 15, side: 'RIGHT' }) && tabSent.body === 'From the file tab.', JSON.stringify(tabSent));
+  check('in a file tab GitHub posts the comment on that line too', JSON.stringify(tabSent?.lines) === JSON.stringify({ path: SERVICE, line: 15, side: 'RIGHT' }) && tabSent.body === 'From the file tab.', JSON.stringify(tabSent));
   await tab.close();
   }
 
