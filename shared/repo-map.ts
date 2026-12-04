@@ -218,14 +218,44 @@ export const touches = (entry: string, path: string): boolean =>
 const nodesAt = (diagram: Diagram, path: string): string[] =>
   Object.entries(diagram.nodePaths ?? {}).filter(([, paths]) => paths.some((entry) => touches(entry, path))).map(([node]) => node);
 
-/** The diagram one level down from a node: the child of the diagram whose paths meet the paths of the node the most. */
-export function downOf(diagrams: Diagram[], parent: string, paths: string[]): string | undefined {
-  let best: { id: string; score: number } | undefined;
-  for (const child of diagrams.filter((diagram) => diagram.parent === parent)) {
-    const score = Object.values(child.nodePaths ?? {}).flat().filter((entry) => paths.some((path) => touches(path, entry))).length;
-    if (score > 0 && (!best || score > best.score)) best = { id: child.id, score };
+/** A diagram of one function or one file (a change file adds it to the map): it takes no tab of a box, the card of the box counts it. */
+export const isSmall = (diagram: Diagram): boolean => !!(diagram.file || diagram.symbol);
+
+/** How many paths of a diagram lie in the paths of a node. A diagram of one function or file has no paths of its nodes: its file counts. */
+const scoreIn = (diagram: Diagram, paths: string[]): number =>
+  [...nodePathsOf(diagram), ...(diagram.file ? [diagram.file] : [])].filter((entry) => paths.some((path) => touches(path, entry))).length;
+
+/** The node of its parent that a diagram opens from: the node whose paths hold the most of its own paths, the first of the parent at a tie. */
+export function boxOf(diagrams: Diagram[], child: Diagram): string | undefined {
+  const parent = child.parent ? diagrams.find((one) => one.id === child.parent) : undefined;
+  let best: { node: string; score: number } | undefined;
+  for (const [node, paths] of Object.entries(parent?.nodePaths ?? {})) {
+    const score = scoreIn(child, paths);
+    if (score > 0 && (!best || score > best.score)) best = { node, score };
   }
-  return best?.id;
+  return best?.node;
+}
+
+/** The diagrams one level down from a node: `down` those of the whole node, the most of their paths in it first; `small` those of one function or file. */
+export interface Down {
+  down: string[];
+  small: string[];
+}
+
+/** For each node of each diagram, the diagrams that open from it (boxOf). Each diagram opens from one node, so no diagram takes the node of another. */
+export function downsOf(diagrams: Diagram[]): (parent: string, node: string) => Down {
+  const byNode = new Map<string, Diagram[]>();
+  for (const child of diagrams) {
+    const node = child.parent ? boxOf(diagrams, child) : undefined;
+    if (node) byNode.set(`${child.parent}\n${node}`, [...(byNode.get(`${child.parent}\n${node}`) ?? []), child]);
+  }
+  const nodePaths = new Map(diagrams.map((diagram) => [diagram.id, diagram.nodePaths ?? {}]));
+  return (parent, node) => {
+    const children = byNode.get(`${parent}\n${node}`) ?? [];
+    const paths = nodePaths.get(parent)?.[node] ?? [];
+    const whole = children.filter((child) => !isSmall(child)).map((child) => ({ id: child.id, score: scoreIn(child, paths) })).sort((a, b) => b.score - a.score);
+    return { down: whole.map((one) => one.id), small: children.filter(isSmall).map((child) => child.id) };
+  };
 }
 
 /**
@@ -233,15 +263,17 @@ export function downOf(diagrams: Diagram[], parent: string, paths: string[]): st
  * diagram under it has a node at the path. A folder whose diagram shows only its inside lights no node; a path in no node of the top map has none.
  */
 export function mainDiagramOf(diagrams: Diagram[], at: string): { diagram: Diagram; lit: string[] } | undefined {
-  let diagram = diagrams.find((one) => !one.parent);
-  let lit = diagram ? nodesAt(diagram, at) : [];
-  if (!diagram || !lit.length) return undefined;
+  const top = diagrams.find((one) => !one.parent);
+  let lit = top ? nodesAt(top, at) : [];
+  if (!top || !lit.length) return undefined;
+  let diagram: Diagram = top;
+  const downs = downsOf(diagrams);
+  const byId = new Map(diagrams.map((one) => [one.id, one]));
   for (let depth = 0; lit.length === 1 && depth < diagrams.length; depth++) { // depth: parents that loop end here
-    const id = downOf(diagrams, diagram.id, diagram.nodePaths?.[lit[0]] ?? []);
-    const down = diagrams.find((one) => one.id === id);
-    const downLit = down ? nodesAt(down, at) : [];
-    if (!down || !downLit.length) break;
-    [diagram, lit] = [down, downLit];
+    // The first diagram of the whole node that has a node at the path.
+    const down: Diagram | undefined = downs(diagram.id, lit[0]).down.map((id) => byId.get(id)!).find((one) => nodesAt(one, at).length);
+    if (!down) break;
+    [diagram, lit] = [down, nodesAt(down, at)];
   }
   return { diagram, lit: lit.length === Object.keys(diagram.nodePaths ?? {}).length ? [] : lit };
 }

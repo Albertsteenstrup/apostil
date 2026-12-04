@@ -16,7 +16,7 @@ import { keptImportWords, looseBoxes, withBoxes } from './node-uses';
 import { areaWork, hasChart, mapRunLine, type MapRunLine } from './map-run';
 import type { MapRunChart } from './map-run-chart';
 import { teamOf, type Team } from './models';
-import { diagramsOf, downOf, mainDiagramOf, touches, type DiagramOfPath } from './repo-map';
+import { diagramsOf, downsOf, mainDiagramOf, touches, type DiagramOfPath } from './repo-map';
 import { allProcessDrawings, placeDiagramId, placeDrawing, processDiagramId, processesStartingIn, type LineOf, type ProcessDiagram, type ProcessNode, type Span } from './process-diagrams';
 import { lookData, type LookData } from './look-data';
 import type { Remark, StoredChange, Store } from './store';
@@ -42,6 +42,8 @@ export interface HomeNode {
   files: number; // the files of the repo under all of them
   changes: ChangeRef[]; // the stored changes that touch it
   down?: string; // the diagram one level down that covers it: an area, or the processes that start in its paths
+  downs?: string[]; // two diagrams or more of the whole node: each takes a tab of its card, `down` first
+  small?: number; // the diagrams of one function or file that open from it: its card counts them, and the count opens the graphs page of `graphs`
   graphs: string; // without a level down, a click opens the graphs of this path: the first folder, else the first path
   line?: number; // a step of a process with no inner steps: a click opens its file at this line
   note?: ProcessNode['note']; // a step or a process: the pointer shows its note or its summary, not the list of files
@@ -206,6 +208,7 @@ export function homeData(store: Store, folder: string, apps: string[] = [], addr
   const count = (path: string): number => files.filter((file) => touches(path, file)).length;
   const { diagrams } = stored.map;
   const words = () => keptImportWords(folder, stored.savedAt, files); // read only when some diagram has a loose node
+  const downs = downsOf(diagrams);
   const homeDiagrams: HomeDiagram[] = diagrams.map((diagram) => {
     const tags = diagram.kind === 'schema' ? {} : nodeTags(diagram.nodePaths ?? {}); // the page draws the tables of a schema itself
     return {
@@ -213,11 +216,13 @@ export function homeData(store: Store, folder: string, apps: string[] = [], addr
       id: diagram.id, kind: diagram.kind, title: diagram.title, parent: diagram.parent, mermaid: withBoxes(diagram.mermaid, looseBoxes(stored.map, diagram, words)), graph: diagramGraph(diagram), ...schemaOf(diagram),
       nodes: Object.fromEntries(Object.entries(diagram.nodePaths ?? {}).map(([node, paths]) => {
         const under = files.filter((file) => paths.some((path) => touches(path, file)));
+        const { down, small } = downs(diagram.id, node);
         return [node, {
           paths: paths.map((path) => ({ path, files: count(path) })), files: under.length,
           // Each change that touches the node, with only the files of the node that it changes.
           changes: changes.map((change) => ({ ...change, files: change.files.filter((file) => paths.some((path) => touches(path, file.path))) })).filter((change) => change.files.length),
-          down: downOf(diagrams, diagram.id, paths), graphs: paths.find((path) => path.endsWith('/')) ?? paths[0], ...(tags[node] ? { tag: tags[node] } : {}),
+          down: down[0], ...(down.length > 1 ? { downs: down } : {}), ...(small.length ? { small: small.length } : {}),
+          graphs: paths.find((path) => path.endsWith('/')) ?? paths[0], ...(tags[node] ? { tag: tags[node] } : {}),
         }];
       })),
     };

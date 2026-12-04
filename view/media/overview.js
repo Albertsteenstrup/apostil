@@ -18,6 +18,11 @@ const MOST_UNITS = 3; // a card is 1, 2 or 3 units across and down: half a base 
 const TRIM_MOST = 0.15; // a page that is less than this share of its frame too high for its tab takes it off the frame, so it does not scroll
 const FILL_LEAST = 0.7; // a drawing card takes another size than its own only when its drawing still fills this share of it in its looser direction
 const SETTLE_MS = 3000; // while the cards have just opened, a drawing that came out of another shape than guessed places them again
+/** A tab or a link of a card: a click, Enter or Space does `act`, and the card under it does not take the click. */
+const onPress = (element, act) => {
+  element.addEventListener('click', (event) => { event.stopPropagation(); act(); });
+  element.addEventListener('keydown', (event) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); event.stopPropagation(); act(); } });
+};
 
 /**
  * The costs of what a card may give so that the block has no hole: a drawing that grows takes its drawing with it, so it comes first; then a later card
@@ -349,7 +354,8 @@ const Overview = {
   /**
    * The cards under the diagram, into `holder`: one for each item, in its order. An item is { title, draw(box), shape, open() } for a node with a diagram
    * of its own, drawn small and read only (`shape`: drawingShape() of its drawing), or { title, files: [{ path, line?, folder?, count?, counts?, diff? }] }
-   * for a node that leads to files; `changes`: the changes that touch the node, as rows at its bottom; `unmapped`: its node has no diagram of its own, and the card is striped; `node` is the id of its node, and `run` ({ state, share }) the state of its area while a map is written: a card
+   * for a node that leads to files; `tabs`: [{ title, full, draw, shape, open }] for a node with two diagrams or more of its own, the first drawn first;
+   * `small`: { count, open() } for the diagrams of one function or file under the node, a link under the content; `changes`: the changes that touch the node, as rows at its bottom; `unmapped`: its node has no diagram of its own, and the card is striped; `node` is the id of its node, and `run` ({ state, share }) the state of its area while a map is written: a card
    * that a writer works on shows a turning mark and its own bar, and a sketch that shimmers while its diagram is not written yet; a card that waits is empty, with a dashed edge and a faint name.
    * A card with a drawing is filled when it comes into view, so a level with many nodes opens at once. A click on a card with a diagram goes one level
    * down (open); a click on a file row does what the page does for that row. The cards take the sizes of their contents and are placed with no gaps.
@@ -360,7 +366,9 @@ const Overview = {
       const head = `<div class="ovh"><span class="ovn" title="${esc(item.title)}">${esc(item.title)}</span>${state ? workHtml(item.run.share, state === 'stopped') : ''}</div>`;
       const changes = item.changes?.length ? `<div class="ovx">${changeRowsHtml(item.changes)}</div>` : ''; // under the content, the changes that touch the node
       const hatched = item.unmapped ? ` hatched${state === 'working' ? ' moving' : ''}` : '';
-      return `<div class="ovc${item.open ? ' go' : ''}${state ? ` run-${state}` : ''}${hatched}" data-card="${at}"${item.node ? ` data-node="${esc(item.node)}"` : ''}>${head}<div class="ovb"></div>${changes}</div>`;
+      const tabs = item.tabs ? `<div class="ovt" role="tablist">${item.tabs.map((tab, one) => `<a role="tab" tabindex="0" data-tab="${one}" aria-selected="${one === 0}" title="${esc(tab.full)}">${esc(tab.title)}</a>`).join('')}</div>` : '';
+      const small = item.small ? `<div class="ovm"><a data-small tabindex="0">${item.small.count === 1 ? '+1 diagram of one function or file' : `+${number(item.small.count)} diagrams of functions and files`}</a></div>` : '';
+      return `<div class="ovc${item.open ? ' go' : ''}${state ? ` run-${state}` : ''}${hatched}" data-card="${at}"${item.node ? ` data-node="${esc(item.node)}"` : ''}>${head}${tabs}<div class="ovb"></div>${small}${changes}</div>`;
     }).join('');
     holder.hidden = !items.length;
     holder.classList.remove('focus'); // new cards: none has the focus until focusOn says so
@@ -387,13 +395,28 @@ const Overview = {
     for (const card of holder.querySelectorAll('.ovc')) {
       const item = items[Number(card.dataset.card)];
       if (item.draw) seen.observe(card);
-      if (item.open) card.addEventListener('click', (event) => { if (!event.target.closest('[data-open], [data-tree], [data-open-file], [data-change-id]')) item.open(event); });
+      if (item.open) card.addEventListener('click', (event) => { if (!event.target.closest('[data-open], [data-tree], [data-open-file], [data-change-id], [data-tab], [data-small]')) item.open(event); });
+      for (const tab of card.querySelectorAll('[data-tab]')) onPress(tab, () => this.showTab(holder, items, item, card, Number(tab.dataset.tab)));
+      const small = card.querySelector('[data-small]');
+      if (small) onPress(small, () => item.small.open());
     }
     if (!this.watched?.has(holder)) {
       (this.watched ??= new WeakSet()).add(holder);
       let width = holder.clientWidth;
       new ResizeObserver(() => { if (holder.clientWidth !== width && this.held?.holder === holder) { width = holder.clientWidth; this.layout(holder, this.held.items); } }).observe(holder);
     }
+  },
+
+  /** A click on a tab of a card: the card draws that diagram small, and its click goes into it. The cards are placed again for its shape. */
+  showTab(holder, items, item, card, at) {
+    const tab = item.tabs[at];
+    if (item.draw === tab.draw) return;
+    Object.assign(item, { draw: tab.draw, open: tab.open, shape: this.shapes.has(tab.shape.key) ? { ...tab.shape, ...this.shapes.get(tab.shape.key) } : tab.shape });
+    for (const one of card.querySelectorAll('[data-tab]')) one.setAttribute('aria-selected', String(Number(one.dataset.tab) === at));
+    const body = card.querySelector('.ovb');
+    body.innerHTML = '';
+    delete card.dataset.drawn;
+    item.draw(body).then(() => { card.dataset.drawn = ''; this.drawnShape(holder, items, item, card); this.layout(holder, items, true); }).catch((error) => console.error(error));
   },
 
   /**
@@ -443,8 +466,8 @@ const Overview = {
     const work = card.querySelector('.ovw');
     // The rows of the changes at the bottom count as the head does: whole across, and their height taken from the room of the content.
     const changes = [...card.querySelectorAll('.ovx a')].map((row) => row.querySelector('.nm').scrollWidth + 10 + row.querySelector('.c').offsetWidth);
-    const named = unitsFor(Math.max(card.querySelector('.ovn').scrollWidth + (work ? work.offsetWidth + 10 : 0), ...changes) + 24 + 2, unit);
-    const head = card.querySelector('.ovh').offsetHeight + (card.querySelector('.ovx')?.offsetHeight ?? 0);
+    const named = unitsFor(Math.max(card.querySelector('.ovn').scrollWidth + (work ? work.offsetWidth + 10 : 0), card.querySelector('.ovt')?.scrollWidth ?? 0, ...changes) + 24 + 2, unit);
+    const head = ['.ovh', '.ovt', '.ovm', '.ovx'].reduce((sum, part) => sum + (card.querySelector(part)?.offsetHeight ?? 0), 0);
     if (item.shape && !item.files) {
       const fill = (w, h) => fillOf(item.shape.ratio, w, h, unit, head);
       // How much larger than its own size the drawing is drawn in a card of w by h units (its width as guessed, or as it came out).

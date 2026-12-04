@@ -18,7 +18,7 @@ import { cellHead, cellsAt, inCellText, isNotebookPath, placeInCell, readNoteboo
 import { githubRepoOf, type PullRequestView } from './read-pull-request';
 import { changeWhere, diffBaseOf, newerCommits, savedWords, type SavedAt } from './change-rows';
 import { repoDiagramOf, type RepoDiagram } from './repo-diagram';
-import { downOf, touches, type RepoMap } from './repo-map';
+import { downsOf, touches, type RepoMap } from './repo-map';
 import type { CheckResult, OpenPoint, Remark, RemarkTo, Store } from './store';
 import { changeMermaid, drillUpStyle, mapMermaid, nodePathDiffs, partMermaid, type NodePathDiff } from './change-diagram';
 import { lookData, standingMarks, type LookData, type MarkHere } from './look-data';
@@ -309,15 +309,16 @@ export function buildMapDiffDiagrams(
   }
   if (!kept.size) return [];
   const ordered = candidates.filter((diagram) => kept.has(diagram.id)).sort((a, b) => (a.parent ? 1 : 0) - (b.parent ? 1 : 0));
+  const downs = downsOf(map!.diagrams);
   return ordered.map((diagram) => {
     const nodePaths = diagram.nodePaths!;
     const diffs = diffsById.get(diagram.id)!;
     const graph = diagramGraph(diagram);
     const touched = Object.keys(graph.nodes).filter((id) => id in diffs);
     const children: Record<string, string> = {};
-    for (const [node, paths] of Object.entries(nodePaths)) {
-      const child = downOf(map!.diagrams, diagram.id, paths);
-      if (child && kept.has(child)) children[node] = child;
+    for (const node of Object.keys(nodePaths)) {
+      const child = downs(diagram.id, node).down.find((id) => kept.has(id));
+      if (child) children[node] = child;
     }
     const allPaths = Object.values(nodePaths).flat();
     const matched = files.filter((file) => allPaths.some((entry) => touches(entry, file.path)));

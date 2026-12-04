@@ -264,11 +264,20 @@ function homeCard(key, node, open, graph, run) {
   // The changes that touch the node stand at the bottom of its card, and its rows have their counts; not while its area is written.
   const working = run?.state === 'working';
   const own = { title: plainName(graph, key), node: key, ...(node.unmapped ? { unmapped: true } : {}), ...(run ? { run } : {}), ...(working ? { areaFiles: node.paths } : { changes: node.changes }) };
-  if (below) return { ...own, open, ...smallDiagram(below) };
+  // The diagrams of one function or file under the node: a count at the bottom of its card, which opens the graphs page of the node.
+  const small = node.small && !working ? { small: { count: node.small, open: () => walkTo(graphsStep(node.graphs)) } } : {};
+  if (below) {
+    // Two diagrams or more of the whole node: a tab for each, which draws it small in the card and gives the card its click.
+    const tabs = (node.downs ?? []).map(diagramOf).filter(Boolean).map((one) => ({ title: tabName(one.title), full: one.title, open: openOf(node, one.id), ...smallDiagram(one) }));
+    return { ...own, ...small, open, ...smallDiagram(below), ...(tabs.length > 1 ? { tabs } : {}) };
+  }
   const diff = diffOf(node);
   const files = node.paths.map(({ path, files }) => ({ path, count: files, line: node.line, diff: diff(path) }));
-  return working ? own : { ...own, files };
+  return working ? own : { ...own, ...small, files };
 }
+
+/** The name of a diagram on its tab: its title up to the first colon ("UI parts: each part …" is "UI parts"). */
+const tabName = (title) => title.split(':')[0].trim() || title;
 
 /** A diagram drawn small in a card, as a panel of the graphs page with nothing lit. */
 const smallDiagram = (diagram) => ({ draw: (box) => drawPanel(box, { ...diagram, lit: [] }, true), shape: { ...drawingShape(diagram.graph, diagram.mermaid, diagram.schema), key: diagram.id } });
@@ -277,13 +286,14 @@ const smallDiagram = (diagram) => ({ draw: (box) => drawPanel(box, { ...diagram,
  * A click on a node that leads somewhere: an area with a diagram of its own goes into it, and the tree "Files" of the side bar follows when it shows.
  * An area with none stays on the map and leads to its code: one file opens, and folders open in the tree. A click never opens the graphs of a folder.
  * In a drawn process a step that holds steps goes one level down, and a step with none opens its file at its first line. None for a node with no paths.
+ * `down`: another diagram of the node, for the tab of its card.
  */
-function openOf(node) {
+function openOf(node, down = node.down) {
   const paths = node.paths.map(({ path }) => path);
   return paths.length ? (event) => {
     const beside = !!(event && (event.metaKey || event.ctrlKey));
     const span = node.at?.[0];
-    if (node.down) { if (!node.note) tell({ type: 'showInTree', paths }); walkTo(mapStep(node.down)); }
+    if (down) { if (!node.note) tell({ type: 'showInTree', paths }); walkTo(mapStep(down)); }
     else if (node.line) tell({ type: 'openFile', path: paths[0], line: node.line, ...(span ? { lines: [span.from, span.to] } : {}), ...(beside ? { beside: true } : {}) });
     else if (paths.length === 1 && !paths[0].endsWith('/')) tell({ type: 'openFile', path: paths[0], ...(beside ? { beside: true } : {}) });
     else tell({ type: 'showInTree', paths, open: true });

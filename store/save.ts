@@ -11,7 +11,8 @@ import { codeFiles, fingerprint, partsOf } from '../shared/note-groups';
 import { rawLineProblems } from '../shared/notebook';
 import { noteCodeOf } from '../shared/notes-beside-code';
 import { sameDiagramText } from '../shared/repo-diagram';
-import { checkMap, fileNotesProblems, fileNotesStyle, mapAsChange, mapNoteProblems, mapProblems, textWording, type MapCheck, type RepoMap } from '../shared/repo-map';
+import { diagramGraph } from '../shared/diagram-graph';
+import { boxOf, checkMap, downsOf, fileNotesProblems, fileNotesStyle, isSmall, mapAsChange, mapNoteProblems, mapProblems, textWording, type MapCheck, type RepoMap } from '../shared/repo-map';
 import type { CheckResult, Store } from '../shared/store';
 import { freshNotes, isFileNoteKey, notesWithCode, sortedNotes, withFileNotes, withNoteCode } from './note-code';
 import { mapProcessProblems } from './processes-save';
@@ -108,6 +109,7 @@ export interface SaveMapResult {
   saved: boolean;
   problems: string[]; // why the map has a wrong shape
   checks?: MapCheck; // set when the shape is right
+  opensFrom?: string; // an added diagram: the node of its parent that opens it on Home, in words
 }
 
 /**
@@ -153,6 +155,14 @@ export function saveMapDraft(store: Store, folder: string, draft: unknown): Save
 }
 
 /** Adds one diagram to the stored map, or replaces the one with the same id. Needs a stored map and a "parent". Nothing is stored when the shape is wrong. */
+/** Where Home opens an added diagram, in words: the node of its parent, with its tab when the node opens more than one diagram of its own. */
+function opensFrom(map: RepoMap, added: Diagram, parent: Diagram, node: string): string {
+  const name = `the node "${diagramGraph(parent).nodes[node] ?? node}" of "${parent.id}"`;
+  if (isSmall(added)) return `The card of ${name} counts it with the other diagrams of one function or file. That count opens it.`;
+  const { down } = downsOf(map.diagrams)(parent.id, node);
+  return down.length > 1 ? `${name[0].toUpperCase()}${name.slice(1)} opens it, in tab ${down.indexOf(added.id) + 1} of ${down.length}.` : `${name[0].toUpperCase()}${name.slice(1)} opens it.`;
+}
+
 export function addDiagramToMap(store: Store, folder: string, diagram: unknown): SaveMapResult {
   let result: SaveMapResult = { saved: false, problems: [] };
   store.updateMap(repoId(folder), headCommit(folder), (stored) => {
@@ -176,7 +186,14 @@ export function addDiagramToMap(store: Store, folder: string, diagram: unknown):
       result = { ...result, problems: missing };
       return undefined;
     }
-    result = { ...result, saved: true };
+    // Home opens the diagram from the node of its parent that holds the most of its paths (boxOf); a diagram that no node holds opens from nowhere.
+    const parent = map.diagrams.find((one) => one.id === added.parent);
+    const node = parent && boxOf(map.diagrams, added);
+    if (parent && !node) {
+      result = { ...result, problems: [`No node of the diagram "${parent.id}" holds a path of the diagram "${added.id}", so Home opens it from nowhere. Give it the paths of the code that it draws, inside the paths of one node of "${parent.id}".`] };
+      return undefined;
+    }
+    result = { ...result, saved: true, ...(parent && node ? { opensFrom: opensFrom(map, added, parent, node) } : {}) };
     return withNoteCode(map, { ...kept, ...noteCodeOf(folder, mapAsChange([added])) });
   });
   return result;

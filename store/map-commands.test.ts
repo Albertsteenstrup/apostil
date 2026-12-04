@@ -17,7 +17,7 @@ const testMap = (title = 'The test repo'): RepoMap => ({
 const areaDiagram = (id: string, paths: string[] = ['src/app.py']) =>
   ({ id, kind: 'flow', title: `Area ${id}`, mermaid: 'flowchart LR\n  a --> b', parent: 'top', nodePaths: { a: paths, b: ['README.md'] } });
 
-test('a new save of the map replaces the old one and keeps the commit; add-diagram adds, replaces and keeps the diagrams of earlier adds, and refuses a diagram with no parent, a path that does not exist, a repo with no map and a wrong shape', () => {
+test('a new save of the map replaces the old one and keeps the commit; add-diagram adds, replaces and keeps the diagrams of earlier adds, says the node that opens each, and refuses a diagram with no parent, a path that does not exist, no node of its parent that holds a path, a repo with no map and a wrong shape', () => {
   const store = new Store(tempFolder('apostil-home-'));
   const repo = makeTestRepo();
   const id = repoId(repo.folder);
@@ -42,11 +42,16 @@ test('a new save of the map replaces the old one and keeps the commit; add-diagr
   assert.deepEqual(store.getMap(id)?.map.diagrams.map((diagram) => diagram.id), ['top']);
   const first = addDiagramToMap(store, repo.folder, areaDiagram('one'));
   // The area leaves out src/new_tool.py, a file under the paths of the node of the top map that it hangs under.
-  assert.deepEqual(first, { saved: true, problems: [], checks: { badPaths: [], badNodes: [], badParents: [], topMaps: [], sharedFiles: [], uncovered: { count: 1, paths: ['src/new_tool.py'] } } });
-  assert.equal(addDiagramToMap(store, repo.folder, areaDiagram('two')).saved, true);
+  assert.deepEqual(first, { saved: true, problems: [], checks: { badPaths: [], badNodes: [], badParents: [], topMaps: [], sharedFiles: [], uncovered: { count: 1, paths: ['src/new_tool.py'] } }, opensFrom: 'The node "code" of "top" opens it.' });
+  // A second diagram of the same node takes a tab of its card; a diagram that no node of its parent holds would open from nowhere.
+  assert.equal(addDiagramToMap(store, repo.folder, areaDiagram('two')).opensFrom, 'The node "code" of "top" opens it, in tab 2 of 2.');
+  assert.match(addDiagramToMap(store, repo.folder, { ...areaDiagram('lost'), nodePaths: { a: ['generated/'], b: ['generated/'] } }).problems[0], /^No node of the diagram "top" holds a path of the diagram "lost", so Home opens it from nowhere\./);
   assert.deepEqual(store.getMap(id)?.map.diagrams.map((diagram) => diagram.id), ['top', 'one', 'two']);
   addDiagramToMap(store, repo.folder, { ...areaDiagram('one'), title: 'New title' });
   assert.deepEqual(store.getMap(id)?.map.diagrams.map((diagram) => [diagram.id, diagram.title]), [['top', 'The test repo'], ['two', 'Area two'], ['one', 'New title']]);
+  // A diagram of one function, which a change file adds: its file places it, and the card of its node counts it.
+  const start = { id: 'start-flow', kind: 'flow', title: 'How the app starts', parent: 'top', file: 'src/app.py', symbol: 'start', covers: [1, 2], mermaid: 'flowchart TD\n  a --> b', nodeLines: { a: [1, 1], b: [2, 2] } };
+  assert.match(addDiagramToMap(store, repo.folder, start).opensFrom ?? '', /^The card of the node "code" of "top" counts it/);
   store.close();
   repo.remove();
 });

@@ -1036,6 +1036,43 @@ try {
   const isNew = { words: await repoWords(home), link: await home.$('#tabs .home-link') };
   check('a diagram of code that is all new says "New in this change" and has no link to Home',
     isNew.words.join() === 'New in this change' && !isNew.link, JSON.stringify({ isNew: isNew.words }));
+
+  // A node with two diagrams of its own and three diagrams of one function or file: its card has a tab for each diagram, which draws that diagram and
+  // takes the click of the card; a count under it opens the graphs page of the node.
+  const twoDiagrams = async () => {
+    await homeAt('');
+    const made = await home.evaluate(async () => {
+      const top = diagramOf(Home.data.map.top);
+      const key = Object.keys(top.nodes).find((one) => top.nodes[one].down && Home.data.map.diagrams.some((other) => other.id === top.nodes[one].down));
+      const other = Home.data.map.diagrams.find((one) => one.parent === Home.data.map.top && one.id !== top.nodes[key].down);
+      Object.assign(top.nodes[key], { downs: [top.nodes[key].down, other.id], small: 3 });
+      await Home.render();
+      return { key, first: top.nodes[key].down, other: other.id, graphs: top.nodes[key].graphs, at: Home.at };
+    });
+    await home.waitForSelector(`#cards .ovc[data-node="${made.key}"][data-drawn]`, { timeout: 5000 }).catch(() => {});
+    return made;
+  };
+  const made = await twoDiagrams();
+  const tabCard = `#cards .ovc[data-node="${made.key}"]`;
+  const tabsOf = () => home.$$eval(`${tabCard} .ovt a`, (all) => all.map((tab) => `${tab.textContent}:${tab.getAttribute('aria-selected')}`));
+  const tabsFirst = await tabsOf();
+  const smallWords = await home.textContent(`${tabCard} .ovm a`).catch(() => '');
+  await takePicture(home.locator(tabCard), 'card-with-two-diagrams.png');
+  await home.click(`${tabCard} .ovt a[data-tab="1"]`);
+  await home.waitForSelector(`${tabCard}[data-drawn]`, { timeout: 5000 }).catch(() => {});
+  const tabsThen = await tabsOf();
+  const tabStayed = await home.evaluate(() => Home.at);
+  await home.click(`${tabCard} .ovh`);
+  await homeSettled();
+  const tabWent = await home.evaluate(() => Home.at);
+  await twoDiagrams();
+  await home.click(`${tabCard} .ovm a`);
+  await home.waitForURL(/path=/, { timeout: 5000 }).catch(() => {});
+  const smallWent = decodeURIComponent(new URL(home.url()).searchParams.get('path') ?? '');
+  check('a node with two diagrams of its own has a tab for each on its card: the second tab draws the second diagram and its card then goes into it; a node with diagrams of one function or file counts them under its card, and the count opens the graphs page of the node',
+    tabsFirst.length === 2 && /:true$/.test(tabsFirst[0]) && /:false$/.test(tabsFirst[1]) && /:false$/.test(tabsThen[0]) && /:true$/.test(tabsThen[1])
+      && tabStayed === made.at && tabWent === made.other && smallWords === '+3 diagrams of functions and files' && smallWent === made.graphs,
+    JSON.stringify({ made, tabsFirst, tabsThen, tabStayed, tabWent, smallWords, smallWent }));
   await home.close();
 } catch (error) {
   check('the checks ran to the end', false, error.message.split('\n').slice(0, 14).join(' / '));

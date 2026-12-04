@@ -7,7 +7,7 @@ import { after, test } from 'node:test';
 import { shapeProblems, type Diagram } from './change-file';
 import { checkChangeFile } from './checks';
 import { repoId } from './git';
-import { checkMap, diagramsOf, mainDiagramOf, mapProblems, type RepoMap } from './repo-map';
+import { boxOf, checkMap, diagramsOf, downsOf, mainDiagramOf, mapProblems, type RepoMap } from './repo-map';
 import { Store } from './store';
 import { makeTestRepo, tempFolder, testChangeFile } from './test-repo';
 
@@ -198,4 +198,23 @@ test('mainDiagramOf goes down from the top map through the one lit node: a file 
   assert.deepEqual(main('nothing.txt'), undefined);
   const wide = [diagram('top', { a: ['src/a.ts'], b: ['src/b.ts'], c: ['web/'] })];
   assert.deepEqual(mainDiagramOf(wide, 'src/')?.lit, ['a', 'b'], 'a folder across two nodes lights both');
+});
+
+test('each diagram opens from the node of its parent that holds the most of its paths: it takes no node of another diagram, two of one node keep the order of their paths in it, a diagram of one function or file is counted, and a diagram that no node holds opens from nowhere', () => {
+  const diagram = (id: string, nodePaths: Record<string, string[]>, parent?: string, more: Partial<Diagram> = {}): Diagram => ({ id, kind: 'flow', title: id, mermaid: 'flowchart LR', nodePaths, ...(parent ? { parent } : {}), ...more });
+  const media = Array.from({ length: 6 }, (_, at) => `view/media/p${at}.js`);
+  const diagrams = [
+    diagram('pages', { media: ['view/media/'], files: ['view/files-tree.ts'] }),
+    diagram('files', { tree: ['view/files-tree.ts'] }, 'pages'),
+    // Most of its paths are in "media", and one is in "files", where the diagram "files" has as many: "files" keeps its node.
+    diagram('ui-parts', { a: media, b: ['view/files-tree.ts'] }, 'pages'),
+    diagram('ui-components', { a: media.slice(0, 2) }, 'pages'),
+    diagram('offer', {}, 'pages', { file: 'view/media/p0.js', symbol: 'offer' }),
+    diagram('lost', { a: ['store/'] }, 'pages'),
+  ];
+  const downs = downsOf(diagrams);
+  assert.deepEqual(downs('pages', 'media'), { down: ['ui-parts', 'ui-components'], small: ['offer'] });
+  assert.deepEqual(downs('pages', 'files'), { down: ['files'], small: [] });
+  assert.equal(boxOf(diagrams, diagrams[5]), undefined);
+  assert.equal(boxOf(diagrams, diagrams[0]), undefined, 'the top map has no parent');
 });
