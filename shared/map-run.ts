@@ -1,7 +1,7 @@
 // The record of a map run: one for a repo while its map is being written. It says which session writes the map and what is saved so far.
 // The store keeps it (Store.mapRun and Store.changeMapRun), the saves of the writers add to it (store/map-run.ts), and Home shows its line (mapRunLine) and the work of each area (areaWork).
 
-import { APP_NAMES, sessionOpens, type AgentSession } from './agents';
+import { APP_NAMES, runFix, sessionOpens, type AgentSession } from './agents';
 import { repoId } from './git';
 import { timeLeft, type MapPlan, type SaveKind, type SaveTime, type TimeLeft } from './map-estimate';
 import { markGroups, setsOf } from './marks';
@@ -10,6 +10,9 @@ import type { Store, StoredMap } from './store';
 
 /** An open record with no save for this long counts as stopped. */
 export const QUIET_MS = 30 * 60_000;
+
+/** A run with no sign of work for this long counts as stopped: no save of a run whose session is not known, no line of its session. */
+export const STALLED_MS = 10 * 60_000;
 
 /** What a run saved so far. */
 export interface MapRunParts {
@@ -36,6 +39,7 @@ export interface MapRun {
   saves?: SaveTime[]; // the minute of each save of a writer on the clock of the run (workedMinutes), so that the pace of the run can be measured; at most MOST_SAVES
   stood?: number; // the milliseconds that the run stood still: it waited for an answer, was stopped by a person, or stopped before "Continue"
   stillSince?: string; // it stands still now, since its last line: its clock stops
+  problem?: string; // the error that ended the last answer of its session, such as a usage limit; the next save clears it
 }
 
 /** The record keeps the times of at most this many saves. */
@@ -47,14 +51,19 @@ const kindOf = (save: MapSave): SaveKind => ('overview' in save ? 'o' : 'area' i
 /** One save of a writer, as the record keeps it: the overview, an area by its title, the notes of so many files, the processes of a group, a fold, or the marks of a set. */
 export type MapSave = { overview: true } | { area: string } | { noteFiles: number } | { processGroup: string } | { foldedInto: string[] } | { marks: string };
 
+/** The time of the last sign of work of an open run: the last line of its session when it stands still, else its last save. */
+const lastSign = (run: MapRun): number => Date.parse(run.stillSince ?? run.savedAt ?? run.startedAt);
+
 /**
- * Where a run stands. "writing": it is open and saved something in the last 30 minutes. "stopped": it ended with work left, or it writes the whole
- * map and saved nothing for 30 minutes. "done": it ended; a run that wrote only a part of a map (notes alone, as an example) and is quiet also counts as done.
+ * Where a run stands. "writing": it is open and shows signs of work: a save in the last 30 minutes, or in the last 10 when its session is not known
+ * or stands still. "stopped": it ended with work left, its session ended with an error, or it writes the whole map and shows no sign of work.
+ * "done": it ended; a run that wrote only a part of a map (notes alone, as an example) and is quiet also counts as done.
  * `alive`: the window that started the run still has its program, so a long quiet time is no stop.
  */
 export function mapRunState(run: MapRun, now = Date.now(), alive = false): 'writing' | 'stopped' | 'done' {
   if (run.endedAt) return run.stopped ? 'stopped' : 'done';
-  if (alive || now - Date.parse(run.savedAt ?? run.startedAt) <= QUIET_MS) return 'writing';
+  const wait = run.agent && !run.stillSince ? QUIET_MS : STALLED_MS;
+  if (!run.problem && (alive || now - lastSign(run) <= wait)) return 'writing';
   return run.whole ? 'stopped' : 'done';
 }
 
@@ -89,17 +98,17 @@ export function withLastLine(run: MapRun | undefined, lastLine: number, now = Da
 
 /** The record of a run of Home that goes on with the map of a run that stopped ("Continue"): the same run, which stood still from its last save. */
 export function goOnRun(stopped: MapRun, app: string, at: string, session?: string): MapRun {
-  const { endedAt: _ended, stopped: _stopped, ...kept } = movesAgain({ ...stopped, stillSince: stopped.stillSince ?? stopped.savedAt ?? stopped.startedAt }, Date.parse(at));
+  const { endedAt: _ended, stopped: _stopped, problem: _problem, ...kept } = movesAgain({ ...stopped, stillSince: stopped.stillSince ?? stopped.savedAt ?? stopped.startedAt }, Date.parse(at));
   return { ...kept, ...homeRun(app, at, session), startedAt: stopped.startedAt, parts: stopped.parts };
 }
 
 /**
- * The record after a save of a writer. With no open record, the save starts one; else it adds its part. The record names the session of the newest
- * save; a run of Home keeps its app and takes only the id of the session.
+ * The record after a save of a writer. With no open record, the save starts one, which writes the whole map only from its overview: one diagram that a
+ * script adds is no run of the whole map. Else it adds its part. The record names the session of the newest save; a run of Home keeps its app and takes only the id of the session.
  */
 export function withSave(run: MapRun | undefined, save: MapSave, agent: AgentSession | undefined, ofAreas: number | undefined, at: string): MapRun {
-  const open = run && !run.endedAt && (run.stillSince || mapRunState(run, Date.parse(at)) === 'writing') ? movesAgain(run, Date.parse(at)) : undefined; // a run that stood still moves again
-  const after = run && !open && mapRunState(run, Date.parse(at)) === 'stopped'; // it goes on with the map of a run that stopped
+  const recent = run && Date.parse(at) - Date.parse(run.savedAt ?? run.startedAt) <= QUIET_MS;
+  const open = run && !run.endedAt && (run.stillSince || run.problem || recent) ? movesAgain(run, Date.parse(at)) : undefined; // a run that stood still moves again
   const parts: MapRunParts = { ...open?.parts, ...(ofAreas ? { ofAreas } : {}) };
   if ('overview' in save) parts.overview = true;
   if ('area' in save) parts.areas = [...(parts.areas ?? []).filter((title) => title !== save.area), save.area];
@@ -113,7 +122,7 @@ export function withSave(run: MapRun | undefined, save: MapSave, agent: AgentSes
   const minute = open ? Math.round(workedMinutes(open, Date.parse(at)) * 10) / 10 : 0; // in tenths of a minute
   const time: SaveTime = 'noteFiles' in save ? ['n', minute, save.noteFiles] : [kindOf(save), minute];
   return {
-    startedAt, savedAt: at, ...(open?.whole || after || parts.overview ? { whole: true as const } : {}), ...(open?.home ? { home: true as const } : {}), ...(open?.terminal ? { terminal: true as const } : {}),
+    startedAt, savedAt: at, ...(open?.whole || parts.overview ? { whole: true as const } : {}), ...(open?.home ? { home: true as const } : {}), ...(open?.terminal ? { terminal: true as const } : {}),
     ...(by ? { agent: by } : {}), parts, ...(open?.plan ? { plan: open.plan } : {}), ...(open?.stood ? { stood: open.stood } : {}), saves: [...(open?.saves ?? []), time].slice(-MOST_SAVES),
   };
 }
@@ -141,6 +150,17 @@ export const withSession = (run: MapRun | undefined, session: string): MapRun | 
 /** The record with its end: `stopped` when it ended with work left. A record that ended before stays as it is. */
 export const withEnd = (run: MapRun | undefined, at: string, stopped = false): MapRun | undefined =>
   (run && !run.endedAt ? { ...run, endedAt: at, ...(stopped ? { stopped: true as const } : {}) } : undefined);
+
+/** The record after "Cancel": it ended with nothing to go on with, so Home shows no line. A record that is done stays as it is. */
+export function cancelledRun(run: MapRun | undefined, at: string): MapRun | undefined {
+  if (!run || (run.endedAt && !run.stopped)) return undefined;
+  const { stopped: _stopped, problem: _problem, ...rest } = run;
+  return { ...rest, endedAt: run.endedAt ?? at };
+}
+
+/** The record with the error that ended the last answer of its session. Undefined when nothing changes. */
+export const withProblem = (run: MapRun | undefined, problem: string): MapRun | undefined =>
+  (run && !run.endedAt && run.problem !== problem ? { ...run, problem } : undefined);
 
 // ----- the words of Home -----
 
@@ -194,6 +214,16 @@ function sessionWords(run: MapRun, name?: string): string {
   return called ? `${app} session ${called}` : `a ${app} session`;
 }
 
+const PROBLEM_WORDS: Record<string, string> = { billing: 'no credit', limit: 'usage limit', busy: 'service busy', network: 'no network' };
+
+/** Why an open run counts as stopped: a short word for the line, and a sentence for the tooltip. */
+function stopWhy(run: MapRun, now: number): { word?: string; text: string } {
+  if (run.problem) return { word: PROBLEM_WORDS[runFix(run.agent?.app ?? '', run.problem).kind] ?? 'error', text: run.problem };
+  const minutes = `${Math.round((now - lastSign(run)) / 60_000)} min`;
+  if (!run.agent) return { word: 'no session', text: `No agent session is known for it, and nothing was saved for ${minutes}.` };
+  return { text: run.stillSince ? `Its session wrote nothing for ${minutes}.` : `Nothing was saved for ${minutes}.` };
+}
+
 /** A run by Claude Code with a known session, of Home or of his own session, whose transcripts the chart reads (shared/map-run-chart.ts). */
 export const hasChart = (run: MapRun): boolean => run.agent?.app === 'claude-code' && !!run.agent.session;
 
@@ -210,13 +240,14 @@ export function mapRunLine(run: MapRun | undefined, has: { name?: string; alive?
   if (state === 'done') return undefined;
   const session = sessionWords(run, has.name);
   const saved = partsWords(run.parts);
-  const words = state === 'writing' ? 'Mapping…' : 'Map stopped';
+  const why = state === 'stopped' && !run.endedAt ? stopWhy(run, has.now ?? Date.now()) : undefined;
+  const words = state === 'writing' ? 'Mapping…' : `Map stopped${why?.word ? `: ${why.word}` : ''}`;
   const id = run.agent?.session;
   const said = state === 'writing' ? `${session} · ${saved || 'nothing saved yet'}` : `The map run of ${session} stopped ${saved ? `after ${saved}` : 'with nothing saved'}`;
-  const tip = [said, id ? `Session ${id}` : '', run.parts.areas?.length ? `Areas: ${run.parts.areas.join(', ')}` : ''].filter(Boolean).join('\n');
+  const tip = [said, why?.text ?? '', id ? `Session ${id}` : '', run.parts.areas?.length ? `Areas: ${run.parts.areas.join(', ')}` : ''].filter(Boolean).join('\n');
   const shown = run.terminal && has.alive && state === 'writing';
   const opens = state !== 'writing' ? undefined : shown ? 'shown' : run.agent && !run.home && (!id || /^[\w-]+$/.test(id)) ? sessionOpens(run.agent) : undefined;
-  const time = state === 'writing' ? runTimeLeft(run, has.now) : undefined;
+  const time = state === 'writing' && run.agent ? runTimeLeft(run, has.now) : undefined; // with no known session nothing says how fast it goes
   const share = state === 'stopped' ? stoppedShare(run) : undefined;
   const chart = hasChart(run);
   return { state, words, ...(tip ? { tip } : {}), ...(opens ? { opens } : {}), ...(time ? { time } : {}), ...(share === undefined ? {} : { share }), ...(chart ? { chart: true as const } : {}) };

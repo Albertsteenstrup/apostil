@@ -554,7 +554,7 @@ try {
       && homeRow.state === 'writing the map' && homeRow.text === 'Home⎇ mainlibrary-appwriting the map',
     JSON.stringify({ ownRun, opened, terminalRun, homeRun, ran, homeRow }));
 
-  // After a run that stopped: one short line, "Map stopped · Continue", and the rest in its tooltip.
+  // After a run that stopped: one short line, "Map stopped · Continue · Cancel", and the rest in its tooltip.
   await homeAt('?nomap=1&run=stopped');
   const stoppedNoMap = await runLine();
   await takePicture(home, '36-home-after-a-map-run-stopped.png');
@@ -563,11 +563,12 @@ try {
   stoppedOnMap.summary = await home.textContent('#summary');
   await takePicture(home, '36-home-after-a-map-run-stopped-on-the-map.png');
   await home.click('.maprun [data-continue-run]', { timeout: 3000 }).catch(() => {});
-  const goneOn = await home.evaluate(() => window.apostilSent.some((message) => message.type === 'continueMap'));
-  check('after a map run that stopped, Home says only "Map stopped · Continue", the session and what was saved in its tooltip: in a repo with no map in place of its first line, above the press that maps the repo; on the map alone in the line under the head, with no age of the map; a click on "Continue" asks VS Code to go on with it',
-    stoppedNoMap?.text === 'Map stopped · Continue' && stoppedNoMap.state === 'stopped' && stoppedNoMap.firstLine === stoppedNoMap.text && stoppedNoMap.lines === 1 && /^The map run of Claude Code session "Map of library-app" stopped after /.test(stoppedNoMap.tip)
+  await home.click('.maprun [data-cancel-run]', { timeout: 3000 }).catch(() => {});
+  const goneOn = await home.evaluate(() => ['continueMap', 'cancelMap'].every((type) => window.apostilSent.some((message) => message.type === type)));
+  check('after a map run that stopped, Home says only "Map stopped · Continue · Cancel", the session and what was saved in its tooltip: in a repo with no map in place of its first line, above the press that maps the repo; on the map alone in the line under the head, with no age of the map; "Continue" asks VS Code to go on with it, "Cancel" to end it',
+    stoppedNoMap?.text === 'Map stopped · Continue · Cancel' && stoppedNoMap.state === 'stopped' && stoppedNoMap.firstLine === stoppedNoMap.text && stoppedNoMap.lines === 1 && /^The map run of Claude Code session "Map of library-app" stopped after /.test(stoppedNoMap.tip)
       && stoppedNoMap.presses.join() === 'Map this repo'
-      && stoppedOnMap?.text === 'Map stopped · Continue' && stoppedOnMap.summary === 'Map stopped · Continue' && stoppedOnMap.presses.length === 0 && stoppedOnMap.nodes === 8 && stoppedOnMap.lines === 1 && goneOn,
+      && stoppedOnMap?.text === 'Map stopped · Continue · Cancel' && stoppedOnMap.summary === 'Map stopped · Continue · Cancel' && stoppedOnMap.presses.length === 0 && stoppedOnMap.nodes === 8 && stoppedOnMap.lines === 1 && goneOn,
     JSON.stringify({ stoppedNoMap, stoppedOnMap, goneOn }));
 
   // After a stop of a run with a plan: the line and the cards keep the share that is done, on a quiet bar with no turning mark, and nothing moves.
@@ -579,8 +580,8 @@ try {
     time: document.getElementById('runtime')?.hidden,
   }));
   await takePicture(home, '36-1-home-after-a-planned-map-run-stopped.png');
-  check('after a planned map run stopped, the line reads "Map stopped", a quiet bar and its percent, then "Continue"; the cards of the areas with work left keep their percent on a quiet bar; no turning mark, no sliding stripes, no time left',
-    /^Map stopped\d+% · Continue$/.test(halted.line ?? '') && halted.bars.length === 3 && halted.bars.every((bar) => bar.stopped && !bar.spin && bar.width === bar.number) && halted.moving === 0 && halted.time === true,
+  check('after a planned map run stopped, the line reads "Map stopped", a quiet bar and its percent, then "Continue" and "Cancel"; the cards of the areas with work left keep their percent on a quiet bar; no turning mark, no sliding stripes, no time left',
+    /^Map stopped\d+% · Continue · Cancel$/.test(halted.line ?? '') && halted.bars.length === 3 && halted.bars.every((bar) => bar.stopped && !bar.spin && bar.width === bar.number) && halted.moving === 0 && halted.time === true,
     JSON.stringify(halted));
 
   // The tab "Map run", from the made-up map session of example-data.ts as the real reader reads it: 10 minutes in, and after the run ended.
@@ -693,9 +694,9 @@ try {
   const [withDiagram, withoutDiagram] = [cardOf('Web routes'), working.find((card) => card.title !== 'Web routes') ?? {}];
   const done = loading.cards.filter((card) => card.state === 'done');
   const TOP_MAP = await home.evaluate(() => diagramOf(Home.data.map.top).title);
-  check('while the areas load, the frame holds the live chart of the run, and the first card is the top map drawn small, before the cards of the areas; an area that writers work on shows a turning mark and its own bar, over its diagram when it has one and over a sketch when it has none, and a card whose area is done shows its diagram or files; the time stays, the striped minutes of the chart are as many as it says, and the frame has no bar of its own',
+  check('while the areas load, the frame holds the live chart of the run, and the first card is the top map drawn small, before the cards of the areas; an area that writers work on shows a turning mark and its own bar over its content, its diagram or its files, so the map stays readable, and a card whose area is done shows its diagram or files; the time stays, the striped minutes of the chart are as many as it says, and the frame has no bar of its own',
     loading.chart.thinks > 0 && loading.chart.writers === 4 && loading.mapNodes === 0 && loading.cards[0]?.title === TOP_MAP && loading.cards[0].content
-      && working.length === 2 && working.every((card) => card.spin === 'ov-turn') && withDiagram.content && !withDiagram.sketch && withDiagram.bar === '45%' && withoutDiagram.sketch && !withoutDiagram.content && withoutDiagram.bar === '20%'
+      && working.length === 2 && working.every((card) => card.spin === 'ov-turn') && withDiagram.content && !withDiagram.sketch && withDiagram.bar === '45%' && withoutDiagram.content && !withoutDiagram.sketch && withoutDiagram.bar === '20%'
       && done.length === 7 && done.every((card) => card.content && card.edge === 'solid')
       && !loading.bar && /^About \d+ min left$/.test(loading.time) && loading.aheadMinutes === Number(loading.time.match(/\d+/)[0]), JSON.stringify(loading));
 

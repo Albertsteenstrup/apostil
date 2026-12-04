@@ -324,7 +324,7 @@ export const BILLING: Record<string, string> = { 'claude-code': 'https://console
 const FAILURE_WORDS: [RunFix['kind'], RegExp][] = [
   ['install', /could not start \S+: .*(enoent|not found)|(claude|codex|agy|opencode): command not found|command not found: (claude|codex|agy|opencode)/i],
   ['billing', /credit balance|billing|payment required|\b402\b|insufficient (credit|funds|quota)/i],
-  ['limit', /usage limit|rate limit|limit reached|\b429\b|too many requests|quota exceeded|resets? (at|in)\b/i],
+  ['limit', /usage limit|rate limit|limit reached|hit your [\w-]+ limit|\b429\b|too many requests|quota exceeded|resets? (at|in)\b/i],
   ['busy', /overloaded|\b(500|502|503|529)\b|internal server error|temporarily unavailable|service unavailable/i],
   ['network', /enotfound|econnrefused|econnreset|etimedout|getaddrinfo|fetch failed|network|connection (error|refused|reset|closed)|offline|timed out/i],
   ['locked', /database is locked|sqlite_busy/i],

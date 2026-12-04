@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { headCommit, repoId } from '../shared/git';
 import { findInMap, notesNow } from '../shared/map-read';
-import { areaWork, goOnRun, homeRun, mapRunLine, mapRunState, QUIET_MS, runTimeLeft, withEnd, withLastLine, withSave, workedMinutes, type MapRun } from '../shared/map-run';
+import { areaWork, cancelledRun, goOnRun, homeRun, mapRunLine, mapRunState, QUIET_MS, runTimeLeft, STALLED_MS, withEnd, withLastLine, withProblem, withSave, workedMinutes, type MapRun } from '../shared/map-run';
 import { timeLeft, type MapPlan } from '../shared/map-estimate';
 import { markGroups } from '../shared/marks';
 import { noteGroups, processGroups } from '../shared/note-groups';
@@ -124,7 +124,7 @@ test('the cards of Home count a long file that is cut into parts as one file tha
   repo.remove();
 });
 
-test('an open record with no save for 30 minutes counts as stopped; a run that wrote only a part of a map is then done; a save after a stop goes on with the whole map', () => {
+test('an open record with no save for 30 minutes counts as stopped; a run that wrote only a part of a map is then done; a save after a stop starts a run of a part', () => {
   const whole = withSave(undefined, { overview: true }, { app: 'claude-code', session: SESSION }, 8, AT);
   assert.equal(mapRunState(whole, later(30)), 'writing');
   assert.equal(mapRunState(whole, later(31)), 'stopped');
@@ -136,9 +136,33 @@ test('an open record with no save for 30 minutes counts as stopped; a run that w
   // Notes alone, in a repo that has its map: quiet is done, not stopped.
   const part = withSave(undefined, { noteFiles: 3 }, undefined, 8, AT);
   assert.equal(mapRunState(part, later(31)), 'done');
-  // A save 40 minutes after the last one starts a new record, which goes on with the whole map of the run that stopped.
-  const after = withSave(whole, { noteFiles: 3 }, { app: 'claude-code', session: 'another-session' }, 8, new Date(later(40)).toISOString());
-  assert.deepEqual([after.startedAt, after.whole, after.parts, after.agent?.session], [new Date(later(40)).toISOString(), true, { ofAreas: 8, noteFiles: 3 }, 'another-session']);
+  // A save 40 minutes after the last one starts a new record of a part: one diagram that a script adds is no run of the whole map, so it has no plan and no time left.
+  const after = withSave(whole, { area: 'Opening hours' }, undefined, 8, new Date(later(40)).toISOString());
+  assert.deepEqual([after.startedAt, after.whole, after.parts], [new Date(later(40)).toISOString(), undefined, { ofAreas: 8, areas: ['Opening hours'] }]);
+});
+
+test('a run shows as stopped, with its reason and "Cancel", when nothing works on it: no known session and no save for 10 minutes, an API error of its session, or a session that wrote nothing for 10 minutes', () => {
+  const plan: MapPlan = { at: 0, done: 0, lines: 5000, overview: 1, areas: 2, notes: 20, noteFiles: 60, noteLines: 5000, processes: 6, services: 6, again: 1, fit: 1 };
+  // No known session: no time left while it saves, and stopped 10 minutes after its last save.
+  const unknown: MapRun = { ...withSave(undefined, { overview: true }, undefined, 8, AT), plan };
+  assert.equal(STALLED_MS, 10 * 60_000);
+  assert.deepEqual([mapRunState(unknown, later(10)), mapRunLine(unknown, { now: later(1) })?.time], ['writing', undefined]);
+  const lost = mapRunLine(unknown, { now: later(11) })!;
+  assert.deepEqual([lost.state, lost.words, lost.tip?.split('\n')[1]], ['stopped', 'Map stopped: no session', 'No agent session is known for it, and nothing was saved for 11 min.']);
+  // An API error of its session stops it at once with its words; the next save clears it.
+  const known = withSave(undefined, { overview: true }, { app: 'claude-code', session: SESSION }, 8, AT);
+  const limited = withProblem(known, 'Usage limit reached · resets 1pm')!;
+  const limitLine = mapRunLine(limited, { now: later(1), alive: true })!;
+  assert.deepEqual([limitLine.state, limitLine.words, limitLine.tip?.split('\n')[1]], ['stopped', 'Map stopped: usage limit', 'Usage limit reached · resets 1pm']);
+  const resumed = withSave(limited, { noteFiles: 2 }, undefined, 8, new Date(later(2)).toISOString());
+  assert.deepEqual([resumed.problem, resumed.parts.overview, mapRunState(resumed, later(3))], [undefined, true, 'writing']);
+  // A session that stands still counts 10 minutes from its last line.
+  const still = withLastLine(known, later(1), later(5))!;
+  assert.deepEqual([mapRunState(still, later(11)), mapRunState(still, later(12))], ['writing', 'stopped']);
+  // "Cancel" ends a run that stopped, or one that writes, so Home shows no line; a run that is done stays as it is.
+  assert.equal(mapRunLine(cancelledRun(withEnd(known, AT, true), AT), { now: later(1) }), undefined);
+  assert.equal(mapRunLine(cancelledRun(limited, AT), { now: later(1) }), undefined);
+  assert.equal(cancelledRun(withEnd(known, AT), AT), undefined);
 });
 
 test('the clock of a run stops while it stands still: a session that writes no line for 3 minutes waits for an answer or was stopped, and "Continue" goes on with the same record', () => {

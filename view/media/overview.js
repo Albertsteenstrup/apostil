@@ -356,7 +356,7 @@ const Overview = {
    * of its own, drawn small and read only (`shape`: drawingShape() of its drawing), or { title, files: [{ path, line?, folder?, count?, counts?, diff? }] }
    * for a node that leads to files; `tabs`: [{ title, full, draw, shape, open }] for a node with two diagrams or more of its own, the first drawn first;
    * `small`: { count, open() } for the diagrams of one function or file under the node, a link under the content; `changes`: the changes that touch the node, as rows at its bottom; `unmapped`: its node has no diagram of its own, and the card is striped; `node` is the id of its node, and `run` ({ state, share }) the state of its area while a map is written: a card
-   * that a writer works on shows a turning mark and its own bar, and a sketch that shimmers while its diagram is not written yet; a card that waits is empty, with a dashed edge and a faint name.
+   * that a writer works on shows a turning mark and its own bar over its content, or a sketch that shimmers when it has no diagram and no files yet; a card that waits is empty, with a dashed edge and a faint name.
    * A card with a drawing is filled when it comes into view, so a level with many nodes opens at once. A click on a card with a diagram goes one level
    * down (open); a click on a file row does what the page does for that row. The cards take the sizes of their contents and are placed with no gaps.
    */
@@ -380,7 +380,7 @@ const Overview = {
     for (const card of holder.querySelectorAll('.ovc')) {
       const item = items[Number(card.dataset.card)];
       const body = card.querySelector('.ovb');
-      if (item.run?.state === 'working' && !item.draw) body.innerHTML = sketchHtml(true);
+      if (item.run?.state === 'working' && !item.draw && !item.files) body.innerHTML = sketchHtml(true);
       else if (item.files) body.innerHTML = `<div class="ovf">${item.files.map(fileRowHtml).join('')}</div>`;
       if (item.files || (item.run && !item.draw)) card.dataset.drawn = '';
     }
@@ -481,7 +481,7 @@ const Overview = {
       for (let across = w; across <= MOST_UNITS; across++) for (const down of downs) if (down >= h - 1 && fill(across, down) >= FILL_LEAST && scale(across, down) <= GROW) fits.push([across, down]);
       return { w, h, fits, alone: downs.reduce((best, one) => (fill(columns, one) > fill(columns, best) ? one : best)) };
     }
-    const files = item.files ?? item.areaFiles ?? [];
+    const files = item.files ?? [];
     const rows = [...card.querySelectorAll('.ovf a')];
     const rowHigh = rows[0]?.offsetHeight || 21;
     const need = head + 16 + 2 + files.length * rowHigh; // the head, the room of the body above and under its rows, the borders, and the rows

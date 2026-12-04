@@ -132,11 +132,12 @@ function mapRunHtml(run) {
   const words = `<span${run.tip ? ` title="${esc(run.tip)}"` : ''}>${esc(run.words)}</span>`;
   const work = run.state === 'writing' ? workHtml(run.time?.share) : run.share === undefined ? '' : workHtml(run.share, true);
   const reach = run.opens ? `<a data-open-run title="${OPENS_TIP[run.opens]}">Open the session</a>` : '';
-  const go = run.state === 'stopped' ? `<a data-continue-run title="${CONTINUE_TIP}">Continue</a>` : '';
+  const go = run.state === 'stopped' ? `<a data-continue-run title="${CONTINUE_TIP}">Continue</a> · <a data-cancel-run title="${CANCEL_TIP}">Cancel</a>` : '';
   return `<span class="state maprun" data-run="${esc(run.state)}">${[words + work, reach, go].filter(Boolean).join(' · ')}</span>`;
 }
 
 const CONTINUE_TIP = 'Goes on with the map in the same session, else in a new session, else with another app';
+const CANCEL_TIP = 'Ends this map run; the map keeps what it saved';
 
 /** The words of the time left of a map run: "About 14 min left", or "Less than a minute left". */
 const timeWords = (minutes) => (minutes < 1 ? 'Less than a minute left' : `About ${Math.round(minutes)} min left`);
@@ -280,6 +281,7 @@ function askHtml(ask, intro) {
 document.addEventListener('click', (event) => {
   if (event.target.closest?.('[data-open-run]')) tell({ type: 'openMapSession' });
   if (event.target.closest?.('[data-continue-run]')) tell({ type: 'continueMap' });
+  if (event.target.closest?.('[data-cancel-run]')) tell({ type: 'cancelMap' });
   if (event.target.closest?.('[data-run-chart]')) tell({ type: 'openMapChart' });
   const ask = event.target.closest?.('[data-ask]');
   const team = teamChoice('ask');

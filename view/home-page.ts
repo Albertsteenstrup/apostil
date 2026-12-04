@@ -6,9 +6,9 @@ import * as vscode from 'vscode';
 import { keptOnMap, withKept } from '../shared/comment-lines';
 import type { Target } from '../shared/look';
 import { shownTime, type ShownTime } from '../shared/map-estimate';
-import { goOnRun, homeRun, mapRunState, QUIET_MS, runTimeLeft, withEnd, withLastLine, withSession, type MapRun, type RunTime } from '../shared/map-run';
+import { cancelledRun, goOnRun, homeRun, mapRunState, runTimeLeft, STALLED_MS, withEnd, withLastLine, withProblem, withSession, type MapRun, type RunTime } from '../shared/map-run';
 import { homePlan, mapWorkLeft } from '../store/map-run';
-import { lastLineOf, mapRunChart, mapRunFiles, type MapRunChart } from '../shared/map-run-chart';
+import { lastLineOf, lastProblemOf, mapRunChart, mapRunFiles, type MapRunChart } from '../shared/map-run-chart';
 import { teamFrom, type Team } from '../shared/models';
 import type { Store } from '../shared/store';
 import { agentHome, resumeCommand } from '../shared/agents';
@@ -40,6 +40,7 @@ type Message =
   | { type: 'openSession'; id: number }
   | { type: 'openMapSession' } // "Open the session" on the line of the map run
   | { type: 'continueMap' } // "Continue" on the line of a map run that stopped
+  | { type: 'cancelMap' } // "Cancel" on the line of a map run that stopped
   | { type: 'openMapChart' } // "Run chart" on the line of a run that stopped, or "Map run" in the head of Home after a run ended
   | { type: 'pointer'; on: boolean }
   | { type: 'openLink'; url: string }
@@ -387,7 +388,7 @@ export class HomePages {
     const data = homeData(this.store, this.openFolder(), this.apps, (file) => (webview ? webview.asWebviewUri(vscode.Uri.file(file)).toString() : file), this.writing, connectedApps(this.apps, this.openFolder()));
     // A run that stops saves nothing, so the store does not change and nothing loads Home again: one timer does, after the quiet time, and the line then says that the run stopped.
     clearTimeout(this.quiet);
-    if (data.mapRun?.state === 'writing') this.quiet = setTimeout(() => this.reload(), QUIET_MS + 1000);
+    if (data.mapRun?.state === 'writing') this.quiet = setTimeout(() => this.reload(), STALLED_MS + 1000);
     // The time left is computed again after each save (a save loads Home again) and every 30 seconds; Home gets only the new time then, and draws nothing again.
     const startedAt = this.runStart();
     if (data.mapRun?.time && startedAt) data.mapRun.time = this.held(startedAt, data.mapRun.time);
@@ -439,12 +440,17 @@ export class HomePages {
     return { minutes: next.minutes, share };
   }
 
-  /** The session of the map run wrote no line for a while: it waits for an answer or a person stopped it, so its clock stops until it writes again (withLastLine). */
+  /**
+   * The session of the map run wrote no line for a while: it waits for an answer or a person stopped it, so its clock stops until it writes again (withLastLine).
+   * An API error in its last line, such as a usage limit, stops the run with that problem.
+   */
   private lookStill(): void {
     const repo = repoIdOrNone(this.openFolder());
     const session = repo && this.store.mapRun(repo)?.agent?.session;
     const lastLine = session ? lastLineOf(session, agentHome()) : undefined;
     if (repo && lastLine) this.store.changeMapRun(repo, (run) => withLastLine(run, lastLine));
+    const problem = session ? lastProblemOf(session, agentHome()) : undefined;
+    if (repo && problem) this.store.changeMapRun(repo, (run) => withProblem(run, problem));
   }
 
   /** Every 30 seconds while a run writes: the time left, computed again, to Home; when the run has none any more, the timer stops. */
@@ -560,6 +566,12 @@ export class HomePages {
       case 'continueMap':
         this.continueMap();
         break;
+      case 'cancelMap': {
+        const repo = repoIdOrNone(this.openFolder());
+        if (repo) this.store.changeMapRun(repo, (run) => cancelledRun(run, new Date().toISOString()));
+        this.reload();
+        break;
+      }
       case 'openMapSession': { // the terminal where the session writes the map; or the session in its app, or in a terminal that continues it
         if (this.mapTerminal) return this.mapTerminal.show();
         const repo = repoIdOrNone(this.openFolder());

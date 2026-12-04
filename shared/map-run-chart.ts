@@ -50,6 +50,7 @@ interface Line {
   effort?: string;
   calls: string[]; // the tools that it calls, but a writer
   results: string[]; // the calls that it answers
+  problem?: string; // the words of an API error that Claude Code wrote in place of an answer, such as a usage limit
 }
 
 /** The transcript of a session and the folder of its writers, which comes with the first writer. */
@@ -67,18 +68,25 @@ export function lastLineOf(session: string, home: string): number | undefined {
   return Math.max(...times) || undefined;
 }
 
+/** The API error that ended the last answer of the session, such as a usage limit; undefined when its last line is no such error. */
+export function lastProblemOf(session: string, home: string): string | undefined {
+  const { transcript } = mapRunFiles(session, home);
+  return transcript ? linesOf(transcript).at(-1)?.problem : undefined;
+}
+
 function lineOf(text: string): Line | undefined {
   let record;
   try { record = JSON.parse(text); } catch { return undefined; } // the last line can be half written
   if (!['user', 'assistant', 'api-request'].includes(record?.type) || typeof record.timestamp !== 'string') return undefined;
   const message = record.message ?? {};
-  const blocks: { type?: string; id?: string; name?: string; tool_use_id?: string }[] = Array.isArray(message.content) ? message.content : [];
+  const blocks: { type?: string; id?: string; name?: string; tool_use_id?: string; text?: string }[] = Array.isArray(message.content) ? message.content : [];
   return {
     type: record.type, at: Date.parse(record.timestamp),
     ...(typeof message.content === 'string' ? { text: message.content } : {}),
     ...(record.type === 'assistant' ? { answer: message.id, tokens: message.usage?.output_tokens ?? 0, model: message.model, effort: record.effort } : {}),
     calls: blocks.filter((block) => block.type === 'tool_use' && block.name !== 'Agent' && block.name !== 'Task').map((block) => block.id ?? ''),
     results: blocks.filter((block) => block.type === 'tool_result').map((block) => block.tool_use_id ?? ''),
+    ...(record.isApiErrorMessage ? { problem: blocks.map((block) => block.text ?? '').join(' ').trim() || String(record.error ?? 'error') } : {}),
   };
 }
 

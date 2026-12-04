@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { appendFileSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { homeRun, withEnd } from './map-run';
-import { mapRunChart } from './map-run-chart';
+import { lastProblemOf, mapRunChart } from './map-run-chart';
 import { madeUpAgentHome, madeUpMapSession, transcriptLine } from './test-repo';
 
 const SESSION = '0f0f0f0f-0000-4000-8000-00000000beef';
@@ -42,6 +42,11 @@ test('the chart reads the lead, its commands and its writers from the transcript
 
   assert.equal(mapRunChart(homeRun('claude-code', run.startedAt, 'no-transcript-yet'), home, now)?.state, 'waiting');
   assert.equal(mapRunChart(homeRun('codex', run.startedAt, SESSION), home, now), undefined);
+
+  // An API error that Claude Code writes in place of an answer, such as a usage limit, is the problem of the session; any other last line is none.
+  assert.equal(lastProblemOf(SESSION, home), undefined);
+  appendFileSync(files.transcript, transcriptLine(start, 9.8, 'assistant', { isApiErrorMessage: true, error: 'rate_limit', message: { id: 'limit', model: '<synthetic>', content: [{ type: 'text', text: 'Usage limit reached · resets 1pm' }] } }));
+  assert.equal(lastProblemOf(SESSION, home), 'Usage limit reached · resets 1pm');
   rmSync(home, { recursive: true, force: true });
 
   const doneHome = madeUpAgentHome();

@@ -256,16 +256,14 @@ const leadsSomewhere = (node) => !!node && !node.quiet && (!!diagramOf(node.down
 
 /**
  * The card of a node: its diagram one level down drawn small, as a panel of the graphs page with nothing lit, and its click; else its folders and files.
- * While a map is written, `run` is the state of its area: a card with work left shows that state in place of its content, and takes the size
- * of its diagram, or of its folders and files, so that it keeps its size when its area is done.
+ * While a map is written, `run` is the state of its area: a card with work left shows that state in its head and keeps its content.
  */
 function homeCard(key, node, open, graph, run) {
   const below = diagramOf(node.down);
-  // The changes that touch the node stand at the bottom of its card, and its rows have their counts; not while its area is written.
-  const working = run?.state === 'working';
-  const own = { title: plainName(graph, key), node: key, ...(node.unmapped ? { unmapped: true } : {}), ...(run ? { run } : {}), ...(working ? { areaFiles: node.paths } : { changes: node.changes }) };
+  // The changes that touch the node stand at the bottom of its card, and its rows have their counts.
+  const own = { title: plainName(graph, key), node: key, ...(node.unmapped ? { unmapped: true } : {}), ...(run ? { run } : {}), changes: node.changes };
   // The diagrams of one function or file under the node: a count at the bottom of its card, which opens the graphs page of the node.
-  const small = node.small && !working ? { small: { count: node.small, open: () => walkTo(graphsStep(node.graphs)) } } : {};
+  const small = node.small ? { small: { count: node.small, open: () => walkTo(graphsStep(node.graphs)) } } : {};
   if (below) {
     // Two diagrams or more of the whole node: a tab for each, which draws it small in the card and gives the card its click.
     const tabs = (node.downs ?? []).map(diagramOf).filter(Boolean).map((one) => ({ title: tabName(one.title), full: one.title, open: openOf(node, one.id), ...smallDiagram(one) }));
@@ -273,7 +271,7 @@ function homeCard(key, node, open, graph, run) {
   }
   const diff = diffOf(node);
   const files = node.paths.map(({ path, files }) => ({ path, count: files, line: node.line, diff: diff(path) }));
-  return working ? own : { ...own, ...small, files };
+  return { ...own, ...small, files };
 }
 
 /** The name of a diagram on its tab: its title up to the first colon ("UI parts: each part …" is "UI parts"). */
