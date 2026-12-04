@@ -6,6 +6,7 @@ import { diagramTitles, reviewContext, showDiagram } from '../shared/context';
 import { repoId } from '../shared/git';
 import { findInMap, mapOverview, NO_MAP_WORDS } from '../shared/map-read';
 import { Store } from '../shared/store';
+import { pinBox, type PinAsk } from '../store/save';
 import { thisInstall } from '../store/setup';
 
 const folderInput = { type: 'string', description: 'The folder (worktree) that you work in.' };
@@ -56,6 +57,23 @@ const tools = [
     },
   },
   {
+    name: 'pin_box',
+    description: 'Pins a box to a level of the map, so that Home shows it there too, also after a new map: a node of a diagram below that level, or a folder or file. '
+      + 'Call it when the owner asks to pin or unpin a box. It gives the pins of the map after the change.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        folder: folderInput,
+        diagram: { type: 'string', description: 'The id of the diagram of the node, from diagram_titles.' },
+        node: { type: 'string', description: 'The id of the node in that diagram.' },
+        path: { type: 'string', description: 'A folder (ending with "/") or a file, in place of diagram and node.' },
+        to: { type: 'string', description: 'The id of the diagram to pin the box to; the top map by default.' },
+        off: { type: 'boolean', description: 'Set to true to unpin the box from that diagram.' },
+      },
+      required: ['folder'],
+    },
+  },
+  {
     name: 'answer_remark',
     description: 'Records your answer to one review remark of the owner, after you acted on it or decided that you cannot. Apostil shows the answer next to the remark and marks the remark as done. '
       + 'Call it once for each remark that review_context gave you. Write one to three sentences: what you did, or why you did not act. Your reply in the chat stays as it is.',
@@ -89,6 +107,10 @@ function callTool(name: string, args: Args) {
       if (name === 'map_overview') return text(mapOverview(stored));
       if (typeof args.words !== 'string' || !args.words.trim()) return text('The input "words" is missing.', true);
       return text(findInMap(args.folder, stored, args.words, typeof args.limit === 'number' && args.limit >= 1 ? Math.floor(args.limit) : 20));
+    }
+    if (name === 'pin_box') { // the same as apostil pin
+      const result = pinBox(store, args.folder, args as PinAsk);
+      return text(result, !result.saved);
     }
     if (name === 'answer_remark') {
       if (typeof args.id !== 'number' || typeof args.text !== 'string' || !args.text) return text('The inputs "id" and "text" are needed.', true);

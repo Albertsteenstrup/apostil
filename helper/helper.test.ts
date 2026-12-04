@@ -1,14 +1,15 @@
 // Tests for the helper: starts it as a child process and talks to it over standard input and output.
 
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import { createInterface } from 'node:readline';
 import { after, before, test } from 'node:test';
 import { checkChangeFile } from '../shared/checks';
+import { homeData } from '../shared/home-data';
 import { headCommit, repoId } from '../shared/git';
 import { Store } from '../shared/store';
-import { makeTestRepo, tempFolder, testChangeFile } from '../shared/test-repo';
-import { addNotesToMap, saveMapDraft } from '../store/save';
+import { makeTestRepo, runApostil, tempFolder, testChangeFile } from '../shared/test-repo';
+import { addDiagramToMap, addNotesToMap, saveMapDraft } from '../store/save';
 
 const repo = makeTestRepo();
 const home = tempFolder('apostil-home-');
@@ -44,16 +45,16 @@ after(() => {
   repo.remove();
 });
 
-test('the protocol: initialize names the server and the tools capability, tools/list gives the six tools with input schemas, an unknown method gets -32601, ping answers and a notification gets no answer', async () => {
+test('the protocol: initialize names the server and the tools capability, tools/list gives the seven tools with input schemas, an unknown method gets -32601, ping answers and a notification gets no answer', async () => {
   const { result } = await ask('initialize', { protocolVersion: '2025-11-25', capabilities: {}, clientInfo: { name: 'test', version: '1' } });
   assert.equal(result.protocolVersion, '2025-11-25');
   assert.deepEqual(result.capabilities, { tools: {} });
   assert.equal(result.serverInfo.name, 'apostil');
 
-  // Tools/list gives the six tools, each with an input schema.
+  // Tools/list gives the seven tools, each with an input schema.
   {
     const { result } = await ask('tools/list');
-    assert.deepEqual(result.tools.map((tool: any) => tool.name), ['review_context', 'diagram_titles', 'show_diagram', 'map_overview', 'find_in_map', 'answer_remark']);
+    assert.deepEqual(result.tools.map((tool: any) => tool.name), ['review_context', 'diagram_titles', 'show_diagram', 'map_overview', 'find_in_map', 'pin_box', 'answer_remark']);
     for (const tool of result.tools) assert.equal(tool.inputSchema.type, 'object');
   }
 
@@ -109,4 +110,26 @@ test('the tools of the map: map_overview and find_in_map give the plain text of 
   assert.match(overview.content[0].text, /^diagram top  The test repo\n/);
   assert.equal((await call('find_in_map', { folder: repo.folder, words: 'stop' })).content[0].text, 'Notes (1 of 1 that match):\nsrc/app.py:5-6  Stop the app: Returns zero.');
   assert.equal((await call('find_in_map', { folder: repo.folder })).isError, true);
+});
+
+test('a pin: apostil pin and pin_box pin a node or a path to the top map, a new map keeps them, Home draws the pins whose paths are left, and --off and off unpin', async () => {
+  const store = new Store(home);
+  assert.equal(addDiagramToMap(store, repo.folder, { id: 'code', kind: 'flow', title: 'The code', parent: 'top', mermaid: 'flowchart LR\n  app --> tool', nodePaths: { app: ['src/app.py'], tool: ['src/new_tool.py'] } }).saved, true);
+  store.close();
+  const apostil = (...args: string[]) => JSON.parse(runApostil([...args, '--folder', repo.folder], { env: { APOSTIL_HOME: home } }).stdout);
+  assert.deepEqual(apostil('pin', 'code', 'app').pins, [{ title: 'app', paths: ['src/app.py'], on: '@top', from: 'The code' }]);
+  assert.equal((await call('pin_box', { folder: repo.folder, path: 'src/new_tool.py' })).isError, false);
+  assert.equal((await call('pin_box', { folder: repo.folder, path: 'gone.py' })).isError, true);
+
+  // A new map with other ids, and a pinned file that leaves the repo: Home draws only the other pin, with a dotted arrow from the node that holds its file.
+  const again = new Store(home);
+  saveMapDraft(again, repo.folder, { format: 1, diagrams: [{ id: 'repo', kind: 'flow', title: 'The repo', mermaid: 'flowchart LR\n  src --> readme', nodePaths: { src: ['src/'], readme: ['README.md'] } }] });
+  execFileSync('git', ['rm', '-q', 'src/new_tool.py'], { cwd: repo.folder });
+  const top = homeData(again, repo.folder).map!.diagrams.find((one) => one.id === 'repo')!;
+  again.close();
+  assert.deepEqual([top.nodes.pinned_1.pinned?.title, top.nodes.pinned_2], ['app', undefined]);
+  assert.match(top.mermaid, /src -\.-> pinned_1/);
+
+  assert.deepEqual(apostil('pin', 'src/app.py', '--off').pins.map((pin: { title: string }) => pin.title), ['new_tool.py']);
+  assert.deepEqual(JSON.parse((await call('pin_box', { folder: repo.folder, path: 'src/new_tool.py', off: true })).content[0].text).pins, []);
 });

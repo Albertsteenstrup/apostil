@@ -8,6 +8,7 @@ import type { Target } from '../shared/look';
 import { shownTime, type ShownTime } from '../shared/map-estimate';
 import { goOnRun, homeRun, mapRunState, QUIET_MS, runTimeLeft, withEnd, withLastLine, withSession, type MapRun, type RunTime } from '../shared/map-run';
 import { homePlan, mapWorkLeft } from '../store/map-run';
+import { pinBox, type PinAsk } from '../store/save';
 import { lastLineOf, mapRunChart, mapRunFiles, type MapRunChart } from '../shared/map-run-chart';
 import { agentHome, teamFrom, type Team } from '../shared/models';
 import type { Store } from '../shared/store';
@@ -40,6 +41,7 @@ type Message =
   | { type: 'openSession'; id: number }
   | { type: 'openMapSession' } // "Open the session" on the line of the map run
   | { type: 'continueMap' } // "Continue" on the line of a map run that stopped
+  | ({ type: 'pin' } & PinAsk) // "Pin to …" or "Unpin" in the window of a node
   | { type: 'openMapChart' } // "Run chart" on the line of a run that stopped, or "Map run" in the head of Home after a run ended
   | { type: 'pointer'; on: boolean }
   | { type: 'openLink'; url: string }
@@ -559,6 +561,12 @@ export class HomePages {
       case 'continueMap':
         this.continueMap();
         break;
+      case 'pin': {
+        const pinned = pinBox(this.store, this.openFolder(), message);
+        if (!pinned.saved) void vscode.window.showWarningMessage(pinned.problems[0]);
+        this.reload();
+        break;
+      }
       case 'openMapSession': { // the terminal where the session writes the map; or the session in its app, or in a terminal that continues it
         if (this.mapTerminal) return this.mapTerminal.show();
         const repo = repoIdOrNone(this.openFolder());

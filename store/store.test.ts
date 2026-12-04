@@ -176,6 +176,6 @@ test('the command line saves a draft and prints the result, and a broken draft g
 
   const help = apostil('save', '--help');
   assert.equal(help.status, 0);
-  assert.equal(JSON.parse(help.stdout).commands.length, 54); // with apostil overview, apostil find, apostil why, apostil hint, apostil pr-hook, apostil read-hook and apostil comment
+  assert.equal(JSON.parse(help.stdout).commands.length, 55); // with apostil overview, apostil find, apostil why, apostil hint, apostil pr-hook, apostil read-hook, apostil comment and apostil pin
   repo.remove();
 });

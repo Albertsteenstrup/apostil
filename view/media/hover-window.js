@@ -76,8 +76,8 @@ const Hover = (() => {
     // A close that came while the content loaded wins: a tab that was hidden meanwhile still says that the pointer is on the anchor.
     if (!content || mine !== turn || !here() || picking) return;
     hide();
-    // At the right of the title bar: "Open", when the content can be opened.
-    const frame = windowFrame({ title: content.title, sub: content.sub, width: content.width, actions: content.open ? '<a data-open>Open</a>' : '' });
+    // At the right of the title bar: the actions of the content, and "Open" when the content can be opened.
+    const frame = windowFrame({ title: content.title, sub: content.sub, width: content.width, actions: `${content.actions ?? ''}${content.open ? '<a data-open>Open</a>' : ''}` });
     if (typeof content.body === 'string') frame.body.innerHTML = content.body;
     else frame.body.append(content.body);
     if (content.pad) frame.body.classList.add('pad');
@@ -96,7 +96,7 @@ const Hover = (() => {
   /** The innermost such element that an event is on: a move inside it also passes its outer ones, which must not take it. */
   const anchorOf = (event) => { let el = event.target; while (el && !anchors.has(el)) el = el.parentElement; return el; };
 
-  /** Gives an element a hover window. `load` returns { title, sub, body, width, open, ready } when the window opens. */
+  /** Gives an element a hover window. `load` returns { title, sub, body, width, actions, open, ready } when the window opens. */
   function attach(anchor, load, around) {
     let clicked = false; // a click opens the thing; its window is not wanted until the pointer has left
     anchors.add(anchor);

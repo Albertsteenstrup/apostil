@@ -28,7 +28,7 @@ import { sessionGroups, type ListRow } from './list-rows';
 import { pullRequestFrom, type Person } from '../shared/read-pull-request';
 import { iconScript } from './state-icons';
 import { exampleEarlierChange, examplePullRequest, exampleMergedPullRequest, exampleReadyPullRequest } from './example-pull-request';
-import { saveMapDraft } from '../store/save';
+import { pinBox, saveMapDraft } from '../store/save';
 import type { BranchRow } from './branch-list';
 import { agentOf, allQuestions, answer, diffRanges, examplePage, lookOfPage, marksBeside, notesBeside, type SendTo } from '../shared/page-data';
 
@@ -122,6 +122,11 @@ const put = example && map ? putLookFiles(folder) : undefined;
 const must = (result: { saved: boolean; problems: string[] }, what: string): void => { if (!result.saved) throw new Error(`The save refused the example ${what}: ${result.problems.join(' ')}`); };
 if (put) for (const draft of drafts.filter((one) => one.set === 'services')) must(addMarksToMap(store, folder, draft), 'marks');
 const home = homeData(store, folder, apps, address, undefined, []);
+// Made up: Home with the node "Hold service" of Lending pinned to the top map, for the browser check.
+const pinService = (off: boolean) => (example && map ? must(pinBox(store, folder, { diagram: 'lib-lending', node: 'service', off }), 'pin') : undefined);
+pinService(false);
+const homePinned = homeData(store, folder, apps, address, undefined, []);
+pinService(true);
 // The graphs of the file of the browser check, and of every path that a node of the map opens: in the default look, as Home.
 const graphPaths = new Set(['src/library/lending/hold_service.py']);
 for (const diagram of home.map?.diagrams ?? []) for (const node of Object.values(diagram.nodes)) [node.graphs, ...node.paths.map((entry) => entry.path)].forEach((path) => graphPaths.add(path));
@@ -267,7 +272,7 @@ const iconLanguages = languagesOf([{ contributes: { languages: [{ id: 'python', 
 const icons = { home: iconsFor(iconTheme, homePaths(home.map), 'dark', iconLanguages, iconAddress), page: iconsFor(iconTheme, changePaths(page), 'dark', iconLanguages, iconAddress) };
 
 const target = join(__dirname, '../../view/media/example-data.js');
-writeFileSync(target, `// Written by view/example-data.ts. Not in Git.\n${iconScript(join(__dirname, '../../view/media'))}window.APOSTIL_EXAMPLE = ${JSON.stringify({ page, pageLooks, pagePulls, readyPull, answers, list, home, homeLooks, homeNoMap, graphs, lookPages, graphsLooks, mapRuns, charts, homeState, icons, askTeam: teamOf('claude-code', agentHome, true) })};\n`);
+writeFileSync(target, `// Written by view/example-data.ts. Not in Git.\n${iconScript(join(__dirname, '../../view/media'))}window.APOSTIL_EXAMPLE = ${JSON.stringify({ page, pageLooks, pagePulls, readyPull, answers, list, home, homePinned, homeLooks, homeNoMap, graphs, lookPages, graphsLooks, mapRuns, charts, homeState, icons, askTeam: teamOf('claude-code', agentHome, true) })};\n`);
 example?.remove();
 rmSync(agentHome, { recursive: true, force: true });
 console.log(`Wrote ${target}: ${page.files.length} files, ${page.parts.length} parts, ${Object.keys(answers).length} answers, ${rows.length} list rows, ${home.map?.diagrams.length ?? 0} map diagrams, ${Object.keys(graphs).length} graphs pages.`);

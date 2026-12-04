@@ -29,7 +29,18 @@ export interface RepoMap {
   marks?: Mark[]; // icons at lines of code (shared/marks.ts), saved by writers of a set, one group at a time
   markedFiles?: Record<string, Record<string, string>>; // by set: the files that a writer of the set read, with a fingerprint of what it read, so that a changed file is asked for again
   iconRefused?: IconRefused[]; // values whose own website refused the writer its icon
+  pins?: Pin[]; // set by apostil pin and Home, never written: kept by every save
 }
+
+/** A box that shows on a level of the map above its own: it stays there when the map is written again. */
+export interface Pin {
+  title: string;
+  paths: string[]; // what the box stands for
+  on: string; // the id of the diagram that it stands on, or TOP_MAP: a new map may give the top map another id
+  from?: string; // the title of the diagram of its node; missing for a path
+}
+
+export const TOP_MAP = '@top';
 
 export const MAX_MAP_NOTES = 12; // for one diagram of an area (only a map of an older version has them: the writers write notes of files)
 export const MAX_FILE_NOTES = 400; // for one file
@@ -207,7 +218,7 @@ export interface Uncovered {
 }
 
 const UNCOVERED_SHOWN = 10;
-const covers = (entry: string, file: string): boolean => entry === file || (entry.endsWith('/') && file.startsWith(entry));
+export const covers = (entry: string, file: string): boolean => entry === file || (entry.endsWith('/') && file.startsWith(entry));
 const nodePathsOf = (diagram: Diagram): string[] => Object.values(diagram.nodePaths ?? {}).flat();
 
 /** True when a path of a node covers the path asked for, lies inside it, or is the same. */

@@ -193,6 +193,23 @@ try {
       && areaWin.title === 'Queue and notices' && areaWin.group === 'Folders and files' && areaWin.files?.join() === 'src/library/lending/notices.py,src/library/lending/queue.py' && areaWin.folders === 0
       && openFile?.type === 'openFile' && openFile.path === 'src/library/lending/queue.py' && stayed === 'lib-lending', JSON.stringify({ downCrumb, downNodes, upCrumb, stillHome, deskLed, toTree, areaWin, openFile, stayed }));
 
+  // A box pinned to the top map stands there with "Unpin" in its window; a box of an area offers "Pin to" each level above it and sends the pin.
+  await alone(true);
+  await homeAt('');
+  await home.evaluate(() => { Home.data = window.APOSTIL_EXAMPLE.homePinned; return Home.render(); });
+  const pinnedBox = await home.$eval(nodeOf('pinned_1'), (g) => ({ name: g.textContent.trim(), dotted: getComputedStyle(g.firstElementChild).strokeDasharray }));
+  await windowOf('pinned_1');
+  const unpin = await home.$$eval('.win .tb .act a', (links) => links.map((a) => a.textContent));
+  await homeAt('?diagram=lib-lending');
+  await windowOf('service');
+  const offers = await home.$$eval('.win .tb .act [data-pin]', (links) => links.map((a) => a.textContent));
+  await home.click('.win .tb .act [data-pin]');
+  const pinSent = await home.evaluate(() => window.apostilSent.at(-1));
+  await alone(false);
+  check('a box pinned to the top map stands there with a dotted edge and "Unpin" in its window; the window of a box of an area offers to pin it to the level above, and a click sends the pin',
+    pinnedBox.name === 'Hold service' && pinnedBox.dotted !== 'none' && unpin.includes('Unpin') && offers.length === 1 && offers[0].startsWith('Pin to ')
+      && pinSent?.type === 'pin' && pinSent.diagram === 'lib-lending' && pinSent.node === 'service' && pinSent.to === 'lib-top', JSON.stringify({ pinnedBox, unpin, offers, pinSent }));
+
   // The processes of the map: an area whose paths hold the first step of processes goes down to them, in three levels.
   const tasksPath = 'src/library/lending/requests.py';
   const drawing = () => home.evaluate(() => ({

@@ -1,4 +1,4 @@
-// The commands for the map of a repo: map-material, check-map, save-map, add-diagram, add-notes, note-groups, notes, add-processes, process-groups, processes, process, map and diagrams-of;
+// The commands for the map of a repo: map-material, check-map, save-map, add-diagram, add-notes, note-groups, notes, add-processes, process-groups, processes, process, map, diagrams-of and pin;
 // what an agent reads of the map as plain text: overview and find; and the marks and the look: add-marks, mark-groups, marks, set-look, look and look-slots.
 
 import { afterSave, readJson } from './read-input';
@@ -18,7 +18,7 @@ import { mapForWriters, mapMaterial } from './map-material';
 import { mapSaveOf, recordMapSave } from './map-run';
 import { addMarksToMap, checkLook, setLook } from './marks-save';
 import { addProcessesToMap } from './processes-save';
-import { addDiagramToMap, addNotesToMap, checkMapDraft, saveMapDraft } from './save';
+import { addDiagramToMap, addNotesToMap, checkMapDraft, pinBox, saveMapDraft } from './save';
 
 /** What `apostil map` says when code files need notes: notes do not need a change, the notes writers write them. */
 export const notesHint = (files: number): string =>
@@ -40,6 +40,7 @@ export const MAP_USAGE: Record<string, string> = {
   find: 'apostil find <words> [--limit <n>] (plain text: the notes, processes and diagrams of the map that match the words, best first, the notes of test files last in a group of their own; at most n notes, 20 by default)',
   map: 'apostil map [--fit] (--fit: where the notes and the processes do not fit the diagrams, and the used code with no note)',
   'diagrams-of': 'apostil diagrams-of <path> [--full]',
+  pin: 'apostil pin <diagram> <node> | <path> [--to <diagram>] [--off] (Home shows the box on that diagram too, the top map by default, also after a new map; --off unpins it)',
   'add-marks': 'apostil add-marks <marks.json> (or - for standard input)',
   'mark-groups': 'apostil mark-groups --set <id> [--all]',
   marks: 'apostil marks [--set <id>]',
@@ -60,6 +61,8 @@ export interface MapFlags {
   text?: boolean; // plain lines in place of JSON: apostil notes and apostil process
   limit?: string; // apostil find: the most notes to print
   more?: string[]; // the words after the first argument: the other paths of apostil notes, the other words of apostil find
+  to?: string; // apostil pin: the diagram to pin to
+  off?: boolean; // apostil pin: unpin
 }
 
 /**
@@ -152,6 +155,11 @@ export function runMapCommand(store: Store, command: string, argument: string, f
       if (!Number.isInteger(limit) || limit < 1) return said('--limit takes a whole number above 0.', false);
       const stored = store.getMap(repoId(folder));
       return stored ? said(findInMap(folder, stored, words, limit)) : NO_MAP_TEXT;
+    }
+    case 'pin': {
+      const node = flags.more?.[0];
+      const result = pinBox(store, folder, { ...(node ? { diagram: argument, node } : { path: argument }), to: flags.to, off: flags.off });
+      return { output: result, ok: result.saved };
     }
     case 'map': {
       const stored = store.getMap(repoId(folder));
