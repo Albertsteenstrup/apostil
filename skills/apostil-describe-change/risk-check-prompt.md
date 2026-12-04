@@ -22,9 +22,9 @@ It lists the diagrams of the map of the repo, and the diagrams of the change. `a
 
     apostil diagram <id> --text
 
-It prints each node and each arrow of that diagram, with the code of each node. An arrow into a changed node comes from a part that uses it. When the repo has no map, the list holds only the diagrams of the change: then find the users of a changed function, table or field with Grep.
+It prints each node and each arrow of that diagram, with the code of each node. An arrow into a changed node comes from a part that uses it. When the repo has no map, the list holds only the diagrams of the change: then search the worktree for the users of a changed function, table or field.
 
-You may read every file of the worktree with Read, and search it with Grep and Glob. Do not run Git. Do not read other change files.
+You may read and search every file of the worktree. Do not run Git. Do not read other change files.
 
 ## Step 2: Judge each side
 
