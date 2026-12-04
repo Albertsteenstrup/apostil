@@ -85,6 +85,16 @@ test('a corner takes a tag of short words in a colour, and refuses long words or
   ]);
 });
 
+test('a corner takes a list of up to 4 buttons and tags, each checked as one; the marks of a set stand alone', () => {
+  const button = { icon: 'README.md', name: 'Open it', action: { url: 'https://example.com' } };
+  assert.deepEqual(problems({ pick: jobs, corners: { 'upper-left': [button, { text: '2 open' }] } }), []);
+  assert.deepEqual(problems({ pick: jobs, corners: { 'upper-left': [button, { set: 'services' }, { text: 'x', color: 'red' }] } }), [
+    'Rule 1, "corners", the corner "upper-left", item 2: the marks of a set fill a corner alone, not in a list.',
+    'Rule 1, "corners", the corner "upper-left", item 3: "color" must be one colour as "#rrggbb", for example "#2b6cb0". Apostil makes the colour of the dark theme itself.',
+  ]);
+  assert.deepEqual(problems({ pick: jobs, corners: { 'upper-left': [button, button, button, button, button] } }), ['Rule 1, "corners", the corner "upper-left": a list holds 1 to 4 buttons and tags.']);
+});
+
 test('a command that changes the computer is refused; the commands that a look may run are in one list, all of them commands of Apostil', () => {
   assert.deepEqual(problems({ pick: jobs, click: { command: 'apostil.graphsOf' } }), []);
   const [refused] = problems({ pick: jobs, click: { command: 'apostil.uninstall' } });

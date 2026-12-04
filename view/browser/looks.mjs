@@ -113,6 +113,7 @@ try {
           picture: at('writing').classList.contains('image-shape') && /example-look\/.+\.png$/.test(at('writing').querySelector('image').getAttribute('href')),
           button: !!at('jobs').querySelector('.mk-stack:not(.right) .mk-button'), services: at('jobs').querySelectorAll('.mk-stack.right .mk-chip').length,
           errors: !!at('lending').querySelector('.mk-chip[data-mk^="errors:"]'),
+          row: [...(at('routes')?.querySelectorAll('.mk-stack.own > *') ?? [])].map((el) => el.className.split(' ')[0]),
           tag: (() => { const el = at('lending').querySelector('.mk-tag'); return el && { text: el.textContent, colored: getComputedStyle(el).color !== getComputedStyle(document.body).color }; })(),
           arrow: [...document.querySelectorAll('#view path.lk-stroke.lk-wide')].map((path) => path.id.replace(/_\d+$/, '')),
         };
@@ -121,8 +122,8 @@ try {
       await takePicture(one, `201-look-${key}-home.png`);
     }
     const slotsHold = (seen) => seen.fill !== 'rgb(255, 255, 255)' && seen.cylinder && seen.picture
-      && seen.frame?.fits && seen.frame.line.startsWith('rgb') && seen.frame.line !== seen.plainLine && seen.frame.width === '2px' && seen.frame.dash === '6px, 4px' && seen.button && seen.services === 3 && seen.errors && seen.tag?.text === '3 late' && seen.tag.colored && seen.arrow.join() === 'L_jobs_lending' && !seen.low.length;
-    check('the look of the example, in the look "Apostil" and in the dark theme: the colour of the lending nodes with words that read, the shape of the database, a picture in place of a node with the dashed wider line of its rule round its edge, a button and the logos on the night jobs, the corner of the second set, a coloured tag "3 late" in a corner, and one coloured wider arrow',
+      && seen.frame?.fits && seen.frame.line.startsWith('rgb') && seen.frame.line !== seen.plainLine && seen.frame.width === '2px' && seen.frame.dash === '6px, 4px' && seen.button && seen.services === 3 && seen.errors && seen.tag?.text === '3 late' && seen.tag.colored && seen.row.join() === 'mk-chip,mk-chip,mk-tag' && seen.arrow.join() === 'L_jobs_lending' && !seen.low.length;
+    check('the look of the example, in the look "Apostil" and in the dark theme: the colour of the lending nodes with words that read, the shape of the database, a picture in place of a node with the dashed wider line of its rule round its edge, a button and the logos on the night jobs, the corner of the second set, a coloured tag "3 late" in a corner, two buttons and a tag side by side in one corner, and one coloured wider arrow',
       slotsHold(slots.apostil) && slotsHold(slots.dark), JSON.stringify(slots));
     // A stack: the pointer spreads it and opens its window with each value, its count of places, what the code does with it and its named things.
     // A value with several places and no level under the node lists them, grouped by named thing; a click on a row opens that file at its line.

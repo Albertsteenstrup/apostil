@@ -17,6 +17,7 @@
   { "pick": { "kind": "node", "diagram": "member-areas", "nodes": ["holds"] }, "content": { "film": "apostil-look-shelf.mp4" }, "box": { "line": "#0f766e", "width": 2 } },
   { "pick": { "kind": "node", "diagram": "lib-top", "nodes": ["jobs"] }, "corners": { "upper-left": { "icon": "apostil-look-open.svg", "name": "Open the night run", "action": { "file": "src/library/night_jobs.py", "line": 516 } } } },
   { "pick": { "kind": "node", "diagram": "lib-top", "nodes": ["lending"] }, "corners": { "lower-right": { "text": "3 late", "color": "#b45309" } } },
+  { "pick": { "kind": "node", "diagram": "lib-top", "nodes": ["routes"] }, "corners": { "upper-right": [{ "icon": "apostil-look-mail-relay.svg", "name": "Open the mail relay", "action": { "url": "https://example.com/mail-relay" } }, { "icon": "apostil-look-night-bell.svg", "name": "Open the night bell", "action": { "url": "https://example.com/night-bell" } }, { "text": "2 open", "color": "#2b6cb0" }] } },
   { "pick": { "kind": "arrow", "diagram": "lib-top", "nodes": ["jobs", "lending"] }, "arrow": { "color": "#2b6cb0", "width": 2.5 } },
   { "pick": { "kind": "step", "mark": "errors:state" }, "box": { "line": "#b45309", "width": 2 } },
   { "pick": { "kind": "note", "mark": "errors:*" }, "note": { "color": "#b45309" } }

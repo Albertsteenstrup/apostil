@@ -62,7 +62,7 @@ const VALUES = {
   icon: 'a file of an icon in the repo folder',
   size: `one of ${SIZES.join(', ')}`,
   button: '{ "icon": a file of an icon, "name": what it is in a few words, "action"?: one target }',
-  corner: '{ "set": <id> } for the icons of a set, a button { "icon", "name", "action"? }, a tag { "text": at most 24 letters, "color"?: "#rrggbb", "action"? }, or null',
+  corner: '{ "set": <id> } for the icons of a set, a button { "icon", "name", "action"? }, a tag { "text", "color"?, "action"? }, a list of up to 4 buttons and tags, or null',
   target: 'one target of "targets"',
   keys: '{ "<a letter or a digit>": <target> }',
   menu: 'a list of { "name": what the entry says, "target": <target> }',
@@ -782,8 +782,8 @@ export interface Button {
 /** Short words in a corner, in a colour if given; a click does its action. */
 export interface Tag { text: string; color?: string; action?: Target }
 
-/** A corner of a node or a note: the marks of a set, one button, a tag, or nothing (null). */
-export type CornerFill = { set: string } | Button | Tag | null;
+/** A corner of a node or a note: the marks of a set, one button, a tag, a list of buttons and tags side by side, or nothing (null). */
+export type CornerFill = { set: string } | Button | Tag | (Button | Tag)[] | null;
 
 export interface LookRule {
   pick: Pick;
@@ -864,7 +864,7 @@ export function lookFiles(look: Look): LookFile[] {
       for (const [field, kind] of Object.entries(about.fields) as [string, ValueKind][]) {
         if (kind === 'picture' || kind === 'film') add(given, field, kind, `Rule ${index + 1}`);
         if (kind === 'icon') add(given, field, 'icon', `Rule ${index + 1}, "${slot}"`);
-        if ((kind === 'button' || kind === 'corner') && isButton(given[field])) add(given[field], 'icon', 'icon', `Rule ${index + 1}, the button "${given[field].name}"`);
+        if (kind === 'button' || kind === 'corner') for (const one of [given[field]].flat().filter(isButton)) add(one, 'icon', 'icon', `Rule ${index + 1}, the button "${one.name}"`);
       }
     }
   });
@@ -1183,11 +1183,21 @@ export function valueProblem(kind: ValueKind, value: unknown, at: string, field:
     case 'button': return buttonProblems(value, `${at}, the button "${field}"`, context);
     case 'corner':
       if (value === null) return [];
+      if (Array.isArray(value)) {
+        if (!value.length || value.length > CORNER_ITEMS) return [`${at}, the corner "${field}": a list holds 1 to ${CORNER_ITEMS} buttons and tags.`];
+        return value.flatMap((one, index) => {
+          const item = `${at}, the corner "${field}", item ${index + 1}`;
+          if (isObject(one) && 'set' in one) return [`${item}: the marks of a set fill a corner alone, not in a list.`];
+          return isObject(one) && 'text' in one ? tagProblems(one, item, ctx) : buttonProblems(one, item, context);
+        });
+      }
       if (isObject(value) && 'set' in value) return Object.keys(value).length === 1 && sets.has(value.set) ? [] : [`${at}, the corner "${field}": { "set": <id> } must name a mark set: "${SERVICES.id}" or a set of "sets".${nearestPart(value.set, [...sets])}`];
       if (isObject(value) && 'text' in value) return tagProblems(value, `${at}, the corner "${field}"`, ctx);
       return buttonProblems(value, `${at}, the corner "${field}"`, context);
   }
 }
+
+const CORNER_ITEMS = 4; // the most buttons and tags that stand side by side in one corner
 
 /** What is wrong with a tag: words of at most 24 letters, at most one colour and one target. */
 function tagProblems(value: Record<string, unknown>, at: string, ctx: RuleContext): string[] {
