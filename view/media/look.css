@@ -1518,8 +1518,8 @@ body:where(.vscode-dark,.vscode-high-contrast:not(.vscode-high-contrast-light)){
 .bk-title{font-weight:600;font-size:var(--small);color:var(--muted);margin-bottom:6px}
 .bk-words p{overflow-wrap:anywhere}
 .bk-words p+p{margin-top:8px}
-.bk-pairs{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:4px 18px;margin:0}
-.bk-pairs dt{color:var(--muted)}
+.bk-pairs{display:grid;grid-template-columns:fit-content(35%) minmax(0,1fr);gap:4px 18px;margin:0}
+.bk-pairs dt{color:var(--muted);overflow-wrap:anywhere}
 .bk-pairs dd{margin:0;overflow-wrap:anywhere}
 .bk-scroll{overflow-x:auto}
 .bk-grid{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}

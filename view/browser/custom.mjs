@@ -268,6 +268,18 @@ try {
   check('a row puts its blocks side by side on a wide page and one under the other on a narrow page, with nothing cut off and nothing wider than the page',
     wide.side && !wide.wide && !wide.cut.length && narrow.under && !narrow.wide && !narrow.cut.length, JSON.stringify({ wide, narrow }));
 
+  // Fields: a long name wraps in its column, at most about a third of the block, so the values stay near the names.
+  const fieldsPage = await openPage({ viewport: { width: 700, height: 600 } });
+  await fieldsPage.goto(pageAt());
+  await drawn(fieldsPage);
+  const fields = await fieldsPage.evaluate(() => {
+    document.querySelector('.bk').insertAdjacentHTML('beforeend', '<dl class="bk-pairs" id="long"><dt>State</dt><dd>running</dd><dt>a-long-group / with-a-very-long-name-of-its-own</dt><dd>On</dd></dl>');
+    const dl = document.getElementById('long'), dd = dl.querySelector('dd');
+    return { share: Math.round(((dd.getBoundingClientRect().left - dl.getBoundingClientRect().left) / dl.getBoundingClientRect().width) * 100) };
+  });
+  await fieldsPage.close();
+  check('the values of fields start at most about a third into the block, however long a name is', fields.share <= 40, JSON.stringify(fields));
+
   // A section of its own in the window of a node, at its place among the default sections; Home carries no blocks, and asks for them only when the window opens.
   const home = await openPage({ viewport: { width: 1400, height: 900 }, deviceScaleFactor: 2 });
   home.on('pageerror', (error) => errors.push(error.message));
