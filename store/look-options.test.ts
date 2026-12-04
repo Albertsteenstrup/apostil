@@ -128,10 +128,10 @@ test('set-look --check saves nothing and removes no file; a wrong kind, slot, fi
     changes: [
       'Rule 1: 8 nodes get a colour.', 'Rule 2: 1 node gets a shape.', 'Rule 3: 1 node gets a picture, a line colour, a line width and a dashed or solid line.',
       'Rule 4: 1 node gets a film, a line colour and a line width.',
-      'Rule 5: 1 node gets a new upper-left corner.', 'Rule 6: 1 arrow gets a colour and a width.', 'Rule 7: 0 steps get a line colour and a line width.',
-      'Rule 8: 0 notes get a colour of the bar.',
+      'Rule 5: 1 node gets a new upper-left corner.', 'Rule 6: 1 node gets a new lower-right corner.', 'Rule 7: 1 arrow gets a colour and a width.',
+      'Rule 8: 0 steps get a line colour and a line width.', 'Rule 9: 0 notes get a colour of the bar.',
     ],
-    notes: ['Rule 7 picks nothing now: no step holds a mark "errors:state".', 'Rule 8 picks nothing now: no note holds a mark "errors:*".'],
+    notes: ['Rule 8 picks nothing now: no step holds a mark "errors:state".', 'Rule 9 picks nothing now: no note holds a mark "errors:*".'],
   });
   // A rule of the services picks the steps, calls and notes whose code holds a mark.
   writeFileSync(join(folder, 'apostil-look-calls.json'), JSON.stringify({ rules: [{ pick: { kind: 'call', mark: 'services:postgresql' }, box: { dashed: true } }] }));
@@ -167,7 +167,7 @@ test('set-look prints what each rule picks now after a save that worked', () => 
   const saved = JSON.parse(apostil(['set-look', 'apostil-look.json']).stdout);
   assert.equal(saved.saved, true, JSON.stringify(saved));
   assert.deepEqual([saved.changes, saved.notes], [checked.changes, checked.notes]);
-  assert.equal(JSON.parse(apostil(['look']).stdout).rules.length, 8);
+  assert.equal(JSON.parse(apostil(['look']).stdout).rules.length, 9);
 });
 
 test('the nearest right name: one or two letters changed, or the same first three letters; none when no name is close', () => {

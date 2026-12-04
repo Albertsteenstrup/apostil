@@ -1413,6 +1413,7 @@ a.srow:hover{background:var(--seg)}
 .mk-more{position:relative;z-index:-1;display:inline-flex;align-items:center;justify-content:center;box-sizing:border-box;min-width:18px;height:18px;margin-left:-5px;padding:0 3px 0 6px;border-radius:9px;background:#fff;
   box-shadow:0 0 0 1px rgba(0,0,0,.14),0 1px 2px rgba(0,0,0,.12);font:700 9px/1 var(--sans);letter-spacing:-.2px;color:#3d4a45!important;cursor:pointer;flex:none;transition:margin .15s ease-out}
 .mk-stack:hover .mk-more{margin-left:2px}
+.mk-tag{display:inline-flex;align-items:center;height:18px;padding:0 7px;border-radius:9px;background:var(--paper,#fff);box-shadow:0 0 0 1px rgba(0,0,0,.14),0 1px 2px rgba(0,0,0,.12);font:600 11px/1 var(--sans);white-space:nowrap;color:var(--ink)}
 .mk-button{background:var(--tealsoft);box-shadow:0 0 0 1px var(--tealline)}
 .win .mk-rows .mk-chip{margin:0 2px 0 0;align-self:center}
 .mk-rows a{font-family:var(--sans)}
@@ -1503,6 +1504,7 @@ body:not(.picking) .stage g.image-shape.go:hover > :not(.mk-holder){scale:1.03}
 .stage g.node.lit.lk-fill .label-container{fill:var(--lk-fill)!important}
 .stage g.node.lit.lk-line .label-container{stroke:var(--lk-line)!important}
 span.lk-words{color:var(--lk-words)}
+.stage .mk-tag.lk-words{color:var(--lk-words)!important}
 .lk-picture{display:block;max-height:48px;max-width:100%}
 .panels .pgp{grid-column:1/-1;color:var(--muted);font-size:var(--small);margin-top:4px}
 

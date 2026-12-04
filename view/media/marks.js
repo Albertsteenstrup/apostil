@@ -985,6 +985,16 @@ const Marks = (() => {
     Hover.attach(el, () => ({ title: button.name, width: 320, pad: true, body: `<p class="stepnote">${esc(targetWords(button.action))}</p>` }));
   }
 
+  /** A tag in a corner: its words in its colour; with an action, the pointer says what it does, and a click does it. */
+  function tagAt(holder, tag) {
+    holder.innerHTML = `<span class="mk-tag"${tag.action ? ' role="button" tabindex="0"' : ''}>${esc(tag.text)}</span>`;
+    const el = holder.firstChild;
+    if (tag.color) paint(el, 'words', lineColors(tag.color, READS));
+    if (!tag.action) return;
+    el.addEventListener('click', (event) => { event.stopPropagation(); act(tag.action, el); });
+    Hover.attach(el, () => ({ title: tag.text, width: 320, pad: true, body: `<p class="stepnote">${esc(targetWords(tag.action))}</p>` }));
+  }
+
   const KEYED = new WeakMap(); // a thing with keys of the look -> its keys
   const DOUBLE_WAIT = 250; // a thing with a double click waits this long before its single click
 
@@ -1087,6 +1097,7 @@ const Marks = (() => {
       const x = right ? box.x + box.width - 8 : box.x + 8;
       const y = corner.startsWith('upper') ? box.y : box.y + box.height;
       if (fill.icon) { buttonAt(holderAt(container, x, y, right), look, fill); continue; }
+      if (fill.text) { tagAt(holderAt(container, x, y, right), fill); continue; }
       shown.add(fill.set);
       const stack = stackOf(marks, fill.set, spread);
       if (!stack.length) continue;
@@ -1199,6 +1210,7 @@ const Marks = (() => {
       if (!fill) continue;
       const holder = html(`<div class="mk-stack mk-at ${corner}"></div>`);
       if (fill.icon) { el.append(holder); buttonAt(holder, look, fill); continue; }
+      if (fill.text) { el.append(holder); tagAt(holder, fill); continue; }
       const stack = stackOf(thing.marks, fill.set, spread);
       if (!stack.length) continue;
       el.append(holder);

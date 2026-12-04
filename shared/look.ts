@@ -62,7 +62,7 @@ const VALUES = {
   icon: 'a file of an icon in the repo folder',
   size: `one of ${SIZES.join(', ')}`,
   button: '{ "icon": a file of an icon, "name": what it is in a few words, "action"?: one target }',
-  corner: '{ "set": <id> } for the icons of a set, a button { "icon", "name", "action"? }, or null',
+  corner: '{ "set": <id> } for the icons of a set, a button { "icon", "name", "action"? }, a tag { "text": at most 24 letters, "color"?: "#rrggbb", "action"? }, or null',
   target: 'one target of "targets"',
   keys: '{ "<a letter or a digit>": <target> }',
   menu: 'a list of { "name": what the entry says, "target": <target> }',
@@ -779,8 +779,11 @@ export interface Button {
   action?: Target;
 }
 
-/** A corner of a node or a note: the marks of a set, one button, or nothing (null). */
-export type CornerFill = { set: string } | Button | null;
+/** Short words in a corner, in a colour if given; a click does its action. */
+export interface Tag { text: string; color?: string; action?: Target }
+
+/** A corner of a node or a note: the marks of a set, one button, a tag, or nothing (null). */
+export type CornerFill = { set: string } | Button | Tag | null;
 
 export interface LookRule {
   pick: Pick;
@@ -1181,8 +1184,17 @@ export function valueProblem(kind: ValueKind, value: unknown, at: string, field:
     case 'corner':
       if (value === null) return [];
       if (isObject(value) && 'set' in value) return Object.keys(value).length === 1 && sets.has(value.set) ? [] : [`${at}, the corner "${field}": { "set": <id> } must name a mark set: "${SERVICES.id}" or a set of "sets".${nearestPart(value.set, [...sets])}`];
+      if (isObject(value) && 'text' in value) return tagProblems(value, `${at}, the corner "${field}"`, ctx);
       return buttonProblems(value, `${at}, the corner "${field}"`, context);
   }
+}
+
+/** What is wrong with a tag: words of at most 24 letters, at most one colour and one target. */
+function tagProblems(value: Record<string, unknown>, at: string, ctx: RuleContext): string[] {
+  const problems = unknownFields(value, ['text', 'color', 'action'], at);
+  if (!isText(value.text) || value.text.length > 24) problems.push(`${at}: "text" must be words of at most 24 letters.`);
+  if (value.color !== undefined) problems.push(...valueProblem('colour', value.color, at, 'color', ctx));
+  return value.action === undefined ? problems : [...problems, ...targetProblems(value.action, `${at}, "action"`, ctx.context)];
 }
 
 /** The keys of the input "key": each one letter or a digit that no page of Apostil uses, to a target. */

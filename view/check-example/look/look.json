@@ -16,6 +16,7 @@
   { "pick": { "kind": "node", "diagram": "lib-top", "nodes": ["writing"] }, "content": { "picture": "docs/guide/holds-panel.png" }, "box": { "line": "#0f766e", "width": 2, "dashed": true } },
   { "pick": { "kind": "node", "diagram": "member-areas", "nodes": ["holds"] }, "content": { "film": "apostil-look-shelf.mp4" }, "box": { "line": "#0f766e", "width": 2 } },
   { "pick": { "kind": "node", "diagram": "lib-top", "nodes": ["jobs"] }, "corners": { "upper-left": { "icon": "apostil-look-open.svg", "name": "Open the night run", "action": { "file": "src/library/night_jobs.py", "line": 516 } } } },
+  { "pick": { "kind": "node", "diagram": "lib-top", "nodes": ["lending"] }, "corners": { "lower-right": { "text": "3 late", "color": "#b45309" } } },
   { "pick": { "kind": "arrow", "diagram": "lib-top", "nodes": ["jobs", "lending"] }, "arrow": { "color": "#2b6cb0", "width": 2.5 } },
   { "pick": { "kind": "step", "mark": "errors:state" }, "box": { "line": "#b45309", "width": 2 } },
   { "pick": { "kind": "note", "mark": "errors:*" }, "note": { "color": "#b45309" } }

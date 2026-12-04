@@ -77,6 +77,14 @@ test('the targets graphs, folder, change, pull and comment pass, and each fault 
   assert.match(problems({ pick: jobs, input: { menu: [{ name: 'Go', target: { folder: 'nowhere/' } }] } }).join(), /Rule 1, "input", entry 1: The path nowhere\/ does not exist\./);
 });
 
+test('a corner takes a tag of short words in a colour, and refuses long words or a wrong colour', () => {
+  assert.deepEqual(problems({ pick: jobs, corners: { 'lower-left': { text: '2 open', color: '#b45309', action: { file: 'README.md' } } } }), []);
+  assert.deepEqual(problems({ pick: jobs, corners: { 'lower-left': { text: 'far more words than a corner holds', color: 'red' } } }), [
+    'Rule 1, "corners", the corner "lower-left": "text" must be words of at most 24 letters.',
+    'Rule 1, "corners", the corner "lower-left": "color" must be one colour as "#rrggbb", for example "#2b6cb0". Apostil makes the colour of the dark theme itself.',
+  ]);
+});
+
 test('a command that changes the computer is refused; the commands that a look may run are in one list, all of them commands of Apostil', () => {
   assert.deepEqual(problems({ pick: jobs, click: { command: 'apostil.graphsOf' } }), []);
   const [refused] = problems({ pick: jobs, click: { command: 'apostil.uninstall' } });
