@@ -1054,11 +1054,19 @@ try {
   };
   const made = await twoDiagrams();
   const tabCard = `#cards .ovc[data-node="${made.key}"]`;
-  const tabsOf = () => home.$$eval(`${tabCard} .ovt a`, (all) => all.map((tab) => `${tab.textContent}:${tab.getAttribute('aria-selected')}`));
+  const tabsOf = () => home.$$eval(`${tabCard} .ovtabs a`, (all) => all.map((tab) => `${tab.textContent}:${tab.getAttribute('aria-selected')}`));
   const tabsFirst = await tabsOf();
   const smallWords = await home.textContent(`${tabCard} .ovm a`).catch(() => '');
+  // Each tab stands whole inside its card, under the name of the card and above the drawing.
+  const tabsPlaced = await home.$eval(tabCard, (card) => {
+    const box = (part) => card.querySelector(part)?.getBoundingClientRect();
+    const [whole, name, body] = [card.getBoundingClientRect(), box('.ovh'), box('.ovb')];
+    const tabs = [...card.querySelectorAll('.ovtabs a')].map((tab) => ({ rect: tab.getBoundingClientRect().toJSON(), wide: tab.scrollWidth }));
+    const out = tabs.find(({ rect, wide }) => !(rect.left >= whole.left && rect.right <= whole.right && rect.top >= name.bottom - 1 && rect.bottom <= body.top + 1 && rect.width >= wide - 1));
+    return !tabs.length ? 'no tabs' : out ? { out, card: whole.toJSON(), name: name.bottom, body: body.top } : true;
+  });
   await takePicture(home.locator(tabCard), 'card-with-two-diagrams.png');
-  await home.click(`${tabCard} .ovt a[data-tab="1"]`);
+  await home.click(`${tabCard} .ovtabs a[data-tab="1"]`);
   await home.waitForSelector(`${tabCard}[data-drawn]`, { timeout: 5000 }).catch(() => {});
   const tabsThen = await tabsOf();
   const tabStayed = await home.evaluate(() => Home.at);
@@ -1069,10 +1077,10 @@ try {
   await home.click(`${tabCard} .ovm a`);
   await home.waitForURL(/path=/, { timeout: 5000 }).catch(() => {});
   const smallWent = decodeURIComponent(new URL(home.url()).searchParams.get('path') ?? '');
-  check('a node with two diagrams of its own has a tab for each on its card: the second tab draws the second diagram and its card then goes into it; a node with diagrams of one function or file counts them under its card, and the count opens the graphs page of the node',
-    tabsFirst.length === 2 && /:true$/.test(tabsFirst[0]) && /:false$/.test(tabsFirst[1]) && /:false$/.test(tabsThen[0]) && /:true$/.test(tabsThen[1])
+  check('a node with two diagrams of its own has a tab for each on its card, whole between the name of the card and its drawing: the second tab draws the second diagram and its card then goes into it; a node with diagrams of one function or file counts them under its card, and the count opens the graphs page of the node',
+    tabsPlaced === true && tabsFirst.length === 2 && /:true$/.test(tabsFirst[0]) && /:false$/.test(tabsFirst[1]) && /:false$/.test(tabsThen[0]) && /:true$/.test(tabsThen[1])
       && tabStayed === made.at && tabWent === made.other && smallWords === '+3 diagrams of functions and files' && smallWent === made.graphs,
-    JSON.stringify({ made, tabsFirst, tabsThen, tabStayed, tabWent, smallWords, smallWent }));
+    JSON.stringify({ made, tabsPlaced, tabsFirst, tabsThen, tabStayed, tabWent, smallWords, smallWent }));
   await home.close();
 } catch (error) {
   check('the checks ran to the end', false, error.message.split('\n').slice(0, 14).join(' / '));

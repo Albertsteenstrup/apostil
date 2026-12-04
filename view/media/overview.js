@@ -366,7 +366,7 @@ const Overview = {
       const head = `<div class="ovh"><span class="ovn" title="${esc(item.title)}">${esc(item.title)}</span>${state ? workHtml(item.run.share, state === 'stopped') : ''}</div>`;
       const changes = item.changes?.length ? `<div class="ovx">${changeRowsHtml(item.changes)}</div>` : ''; // under the content, the changes that touch the node
       const hatched = item.unmapped ? ` hatched${state === 'working' ? ' moving' : ''}` : '';
-      const tabs = item.tabs ? `<div class="ovt" role="tablist">${item.tabs.map((tab, one) => `<a role="tab" tabindex="0" data-tab="${one}" aria-selected="${one === 0}" title="${esc(tab.full)}">${esc(tab.title)}</a>`).join('')}</div>` : '';
+      const tabs = item.tabs ? `<div class="ovtabs" role="tablist">${item.tabs.map((tab, one) => `<a role="tab" tabindex="0" data-tab="${one}" aria-selected="${one === 0}" title="${esc(tab.full)}">${esc(tab.title)}</a>`).join('')}</div>` : '';
       const small = item.small ? `<div class="ovm"><a data-small tabindex="0">${item.small.count === 1 ? '+1 diagram of one function or file' : `+${number(item.small.count)} diagrams of functions and files`}</a></div>` : '';
       return `<div class="ovc${item.open ? ' go' : ''}${state ? ` run-${state}` : ''}${hatched}" data-card="${at}"${item.node ? ` data-node="${esc(item.node)}"` : ''}>${head}${tabs}<div class="ovb"></div>${small}${changes}</div>`;
     }).join('');
@@ -466,8 +466,8 @@ const Overview = {
     const work = card.querySelector('.ovw');
     // The rows of the changes at the bottom count as the head does: whole across, and their height taken from the room of the content.
     const changes = [...card.querySelectorAll('.ovx a')].map((row) => row.querySelector('.nm').scrollWidth + 10 + row.querySelector('.c').offsetWidth);
-    const named = unitsFor(Math.max(card.querySelector('.ovn').scrollWidth + (work ? work.offsetWidth + 10 : 0), card.querySelector('.ovt')?.scrollWidth ?? 0, ...changes) + 24 + 2, unit);
-    const head = ['.ovh', '.ovt', '.ovm', '.ovx'].reduce((sum, part) => sum + (card.querySelector(part)?.offsetHeight ?? 0), 0);
+    const named = unitsFor(Math.max(card.querySelector('.ovn').scrollWidth + (work ? work.offsetWidth + 10 : 0), card.querySelector('.ovtabs')?.scrollWidth ?? 0, ...changes) + 24 + 2, unit);
+    const head = ['.ovh', '.ovtabs', '.ovm', '.ovx'].reduce((sum, part) => sum + (card.querySelector(part)?.offsetHeight ?? 0), 0);
     if (item.shape && !item.files) {
       const fill = (w, h) => fillOf(item.shape.ratio, w, h, unit, head);
       // How much larger than its own size the drawing is drawn in a card of w by h units (its width as guessed, or as it came out).
