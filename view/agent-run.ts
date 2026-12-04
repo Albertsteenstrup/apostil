@@ -4,7 +4,7 @@ import { spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { rmSync } from 'node:fs';
 import { join } from 'node:path';
-import { modelSettingOf, newRunCommand, resumeCommand, runOptions, WRITER_AGENT, type AgentSession, type RunModels, type RunOptions } from '../shared/agents';
+import { claudeProcesses, modelSettingOf, newRunCommand, resumeCommand, runOptions, sessionName, WRITER_AGENT, type AgentSession, type RunModels, type RunOptions } from '../shared/agents';
 import { freshPick, pickFrom, teamOf, teamRun, teamSentence, type RunPick, type Team } from '../shared/models';
 import { changedBetween, workingFiles } from '../shared/git';
 import { WRITERS_AT_ONCE } from '../shared/map-estimate';
@@ -130,10 +130,16 @@ export function startRun(store: Store, remarkId: number, ended: (problem?: strin
       ended(problem ? `${command[0]} gave no answer. It said: ${problem}` : `${command[0]} ended with no answer.`);
     },
   };
+  // A session whose terminal is open in this window takes the prompt there as its next message: two programs must not write one session.
+  const live = !newApp && agent?.session;
+  if (terminals && live && startInTerminal(store, remarkId, live, (closed) => terminals.type(live, prompt, closed), run, ended)) return;
+  // For the same reason, a Claude Code session that another program holds open (the Claude app, a terminal of another window) is not continued here.
+  const holder = live && agent?.app === 'claude-code' ? claudeProcesses().find((one) => one.session === live) : undefined;
+  if (holder) {
+    const named = sessionName({ app: 'claude-code', session: holder.session });
+    return ended(`The session ${named ? `"${named}"` : holder.session.slice(0, 8)} is open in ${holder.where}, and two programs must not write one session. Ask it there, or send the comment to a new session.`);
+  }
   if (terminals) {
-    // A session whose terminal is open in this window takes the prompt there as its next message: two programs must not write one session.
-    const live = !newApp && agent?.session;
-    if (live && startInTerminal(store, remarkId, live, (closed) => terminals.type(live, prompt, closed), run, ended)) return;
     const name = `Apostil comment · ${remark.target.label ?? remark.target.kind}`.slice(0, 48);
     const fresh = terminalCommand(prompt, options, newApp, known);
     if (fresh && startInTerminal(store, remarkId, fresh.session, (closed) => terminals.start(fresh.command, where, name, fresh.session, closed), run, ended)) return;

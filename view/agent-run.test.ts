@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { checkChangeFile } from '../shared/checks';
 import { baseOf, currentBranch, headCommit, repoId } from '../shared/git';
+import { remarksForPage } from '../shared/page-data';
 import { Store } from '../shared/store';
 import { makeTestRepo, tempFolder, testChangeFile } from '../shared/test-repo';
 import { sentRemarks } from '../store/inbox';
@@ -139,4 +140,39 @@ test('Antigravity JSON output gives its conversation id, error message, and deni
   assert.equal(problemFromOutput('{"conversation_id":"","status":"ERROR","error":"invalid model selection"}'), 'invalid model selection');
   assert.equal(problemFromOutput('{"conversation_id":"agy-conv-1","status":"SUCCESS","response":"OK"}'), undefined);
   assert.deepEqual(deniedRules('{"conversation_id":"agy-conv-1","status":"SUCCESS","denied_actions":[{"action":"write_file","display_name":"Edit"},{"action":"command","display_name":"Bash"}]}'), ['write_file', 'command']);
+});
+
+test('a comment to a Claude Code session that another program holds open starts no second program on it: the comment stays sent and the reason names where the session is open; a run whose process waits for a person shows what it waits for', async () => {
+  const repo = makeTestRepo();
+  const home = tempFolder('apostil-home-');
+  const agents = tempFolder('apostil-agents-');
+  const bin = tempFolder('apostil-bin-');
+  const got = join(bin, 'arguments.txt');
+  writeFileSync(join(bin, 'claude'), `#!/bin/sh\nprintf '%s\\n' "$@" > '${got}'\n`); // a stand-in that would keep its arguments if it ran
+  chmodSync(join(bin, 'claude'), 0o755);
+  const kept = { PATH: process.env.PATH, APOSTIL_HOME: process.env.APOSTIL_HOME, APOSTIL_AGENT_HOME: process.env.APOSTIL_AGENT_HOME };
+  Object.assign(process.env, { PATH: `${bin}:${kept.PATH}`, APOSTIL_HOME: home, APOSTIL_AGENT_HOME: agents });
+  const store = new Store(home);
+  try {
+    const sessions = join(agents, '.claude', 'sessions');
+    mkdirSync(sessions, { recursive: true });
+    const holds = (fields: object) => writeFileSync(join(sessions, `${process.pid}.json`), JSON.stringify({ pid: process.pid, kind: 'interactive', ...fields }));
+    holds({ sessionId: 'c0ffee00-0000-4000-8000-000000000003', entrypoint: 'claude-desktop', status: 'idle' }); // the Claude app holds the session open
+    const remark = store.addRepoRemark(repoId(repo.folder), { kind: 'part', part: 'app', label: 'Part "App"' }, 'What does line 113 mean?');
+    store.sendRemark(remark, { app: 'claude-code', kind: 'session', session: 'c0ffee00-0000-4000-8000-000000000003' });
+    const said = await new Promise<string | undefined>((done) => startRun(store, remark, done, undefined, repo.folder));
+    assert.equal(said, 'The session c0ffee00 is open in the Claude app, and two programs must not write one session. Ask it there, or send the comment to a new session.');
+    assert.equal(store.getRemark(remark)?.state, 'sent');
+    assert.throws(() => readFileSync(got, 'utf8')); // no program ran
+    // A run in a terminal whose process stops at a permission prompt: the page shows what it waits for, and nothing else of the remark changes.
+    store.startRemarkRun(remark, { pid: process.pid, session: 'made-up-run-0004', startedAt: new Date().toISOString() });
+    holds({ sessionId: 'made-up-run-0004', entrypoint: 'cli', status: 'waiting', waitingFor: 'permission prompt' });
+    assert.equal(remarksForPage([store.getRemark(remark)!])[0]?.run?.waitingFor, 'permission prompt');
+    holds({ sessionId: 'made-up-run-0004', entrypoint: 'cli', status: 'busy' });
+    assert.equal(remarksForPage([store.getRemark(remark)!])[0]?.run?.waitingFor, undefined);
+  } finally {
+    store.close();
+    for (const [key, value] of Object.entries(kept)) if (value === undefined) delete process.env[key]; else process.env[key] = value;
+    repo.remove();
+  }
 });

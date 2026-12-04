@@ -2,7 +2,7 @@
 // VS Code and the example script both use these functions, so the page sees the same data in both.
 
 import { basename, dirname } from 'node:path';
-import { claudeSessionsIn, opencodeSmallModel, resumeCommand, sessionLink, sessionName, type AgentSession, type RunModels } from './agents';
+import { claudeProcesses, claudeSessionsIn, opencodeSmallModel, resumeCommand, sessionLink, sessionName, type AgentSession, type RunModels } from './agents';
 import { menuOf, sessionPick, type ModelMenu, type RunPick } from './models';
 import type { ChangeFile, Diagram, Link, Note } from './change-file';
 import { cellsIn, checkChangeFile, fileChange } from './checks';
@@ -228,7 +228,7 @@ export function pageData(store: Store, changeId: number, openFolder: string, app
   const newer = saved?.missing ? 0 : newerCommits(change, folder);
   return buildPage({
     changeId, folder, branch: change.branch, base, newer: newer ? { commit: change.head, at: change.savedAt, newer } : undefined, file: change.file, checks, outOfDate, saved,
-    openPoints: store.openPoints(changeId), remarks: withSessionNames(store.remarks(changeId)),
+    openPoints: store.openPoints(changeId), remarks: remarksForPage(store.remarks(changeId)),
     agent: change.agent, listening: isListening(store, change.agent), apps, map: mapOfFolder(store, folder), checked: change.checked ?? [],
     sendTo: sendToOf(store, change.repoId, change.folder, apps, models, change.agent),
   });
@@ -536,16 +536,33 @@ export function filePage(folder: string, apps: string[] = [], store?: Store, mod
 function repoComments(folder: string, apps: string[], store?: Store, models: RunModels = {}): Pick<PageData, 'remarks' | 'sendTo'> {
   const repo = store ? (() => { try { return repoId(folder); } catch { return undefined; } })() : undefined;
   if (!store || !repo) return { remarks: [] };
-  return { remarks: withSessionNames(repoRemarksOnFiles(store.repoRemarks(repo))), sendTo: sendToOf(store, repo, folder, apps, models) };
+  return { remarks: remarksForPage(repoRemarksOnFiles(store.repoRemarks(repo))), sendTo: sendToOf(store, repo, folder, apps, models) };
 }
 
-/** The remarks for a page: one that a new session answered gets the name of that session in its app, when it has one (sessionName), which its card shows. */
-export const withSessionNames = (remarks: Remark[]): Remark[] => remarks.map((remark) => {
-  const { to, run } = remark;
-  if (to?.kind !== 'new' || remark.state !== 'done' || !run?.session) return remark;
-  const name = sessionName({ app: to.app, session: run.session });
-  return name ? { ...remark, run: { ...run, name } } : remark;
-});
+/** What the Claude Code process of each running remark waits for from a person (a permission prompt), by remark id. */
+export function waitingRuns(remarks: Remark[]): Record<number, string> {
+  const running = remarks.filter((remark) => remark.state === 'running' && remark.run?.pid !== undefined);
+  const processes = running.length ? claudeProcesses() : [];
+  return Object.fromEntries(running.flatMap((remark) => {
+    const waitingFor = processes.find((one) => one.pid === remark.run?.pid)?.waitingFor;
+    return waitingFor ? [[remark.id, waitingFor]] : [];
+  }));
+}
+
+/**
+ * The remarks for a page: one that a new session answered gets the name of that session in its app, when it has one (sessionName), which its card shows;
+ * a running one whose process waits for a person gets what it waits for (waitingRuns).
+ */
+export const remarksForPage = (remarks: Remark[]): Remark[] => {
+  const waiting = waitingRuns(remarks);
+  return remarks.map((remark) => {
+    const { to, run } = remark;
+    if (run && waiting[remark.id]) return { ...remark, run: { ...run, waitingFor: waiting[remark.id] } };
+    if (to?.kind !== 'new' || remark.state !== 'done' || !run?.session) return remark;
+    const name = sessionName({ app: to.app, session: run.session });
+    return name ? { ...remark, run: { ...run, name } } : remark;
+  });
+};
 
 /** The threads of the repo whose first comment is on a file (lines of code, a note beside it): the file tab shows them, Home does not. */
 export const repoRemarksOnFiles = (remarks: Remark[]): Remark[] => {

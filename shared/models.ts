@@ -6,7 +6,7 @@ import { spawnSync } from 'node:child_process';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
-import { claudeTranscript, newestLine } from './agents';
+import { agentHome, claudeTranscript, newestLine } from './agents';
 
 /** One model of a menu: what a run passes (an alias of Claude Code, the slug of a Codex model), its name for a person, and the efforts that it takes. */
 export interface ModelInfo { id: string; name: string; efforts: string[] }
@@ -36,9 +36,6 @@ export const SIZES: Record<string, string[]> = {
 export const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max', 'ultra'];
 
 const CLAUDE_EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'];
-
-/** The folder whose catalogs and session records are read: the home folder, or APOSTIL_AGENT_HOME for the checks (never the real one there). */
-export const agentHome = (): string => process.env.APOSTIL_AGENT_HOME || homedir();
 
 /** The effort that a model takes for a wanted one: the same, else the nearest lower one, else its lowest. */
 export function nearestEffort(efforts: string[], wanted: string): string {

@@ -1,6 +1,6 @@
 // Starts the extension: registers the list of changes, the page, the commands, and keeps the store current.
 
-import { statSync, unwatchFile, watchFile } from 'node:fs';
+import { statSync, unwatchFile, watch, watchFile } from 'node:fs';
 import { join, relative, sep } from 'node:path';
 import * as vscode from 'vscode';
 import { changeOfFolder } from '../shared/context';
@@ -10,7 +10,7 @@ import { registerLookChoice } from '../theme/choose-look';
 import { agentsNeedSetup, ChangeList, repoPullsLater } from './change-list';
 import { pullBadge } from '../shared/pull-requests';
 import type { RepoPulls } from '../shared/repo-pulls';
-import { installedApps } from '../shared/agents';
+import { agentHome, installedApps } from '../shared/agents';
 import { BaseText, ChangePage, type NewRemark, type RemarkAction } from './change-page';
 import { registerFirstStart } from './first-start';
 import { registerReportIssue } from './report-issue';
@@ -337,6 +337,11 @@ export function activate(context: vscode.ExtensionContext) {
     }, 300);
   };
   for (const file of storeFiles()) watchFile(file, { interval: 1000 }, changed);
+  // A Claude Code process that starts or stops waiting for a person writes its file in ~/.claude/sessions, not the store: the page and Home look again.
+  try {
+    const sessions = watch(join(agentHome(), '.claude', 'sessions'), () => { page.reloadIfChanged(); home.changed(); });
+    context.subscriptions.push({ dispose: () => sessions.close() });
+  } catch { /* no Claude Code on this computer */ }
 
   // For the check inside VS Code: what the list and the page hold.
   return {

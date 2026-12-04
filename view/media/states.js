@@ -59,6 +59,7 @@ const States = (() => {
     placeNew: 'new session',
     waitingFor: (name) => `waiting for ${name}`,
     isWorking: (name) => `${name} is working`,
+    waitsFor: (name, what) => `${name} waits for you: ${what}`,
     fold: 'Fold the comments',
     unfold: 'Open the comments',
     morePulls: (n) => `${count(n, 'more pull request', 'more pull requests')}`,
@@ -241,6 +242,8 @@ const States = (() => {
     if (remark.state === 'open') return { text: '' };
     const to = lineTo(remark);
     const name = to && toName(to);
+    // A run whose process waits for a person (a permission prompt in its terminal) says so: the name of its session shows that terminal.
+    if (remark.state === 'running' && remark.run?.waitingFor) return { text: WORDS.waitsFor(name ?? 'the agent', remark.run.waitingFor), dot: 'ask' };
     if (remark.state === 'running') return { text: name ? WORDS.isWorking(name) : WORDS.working, dot: 'pulse' };
     if (remark.state === 'done') return { text: to?.kind === 'session' ? WORDS.answeredBy(name) : WORDS.answered, dot: 'teal' };
     if (remark.state === 'closed') return { text: WORDS.closedOne };

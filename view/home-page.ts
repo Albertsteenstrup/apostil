@@ -9,15 +9,15 @@ import { shownTime, type ShownTime } from '../shared/map-estimate';
 import { goOnRun, homeRun, mapRunState, QUIET_MS, runTimeLeft, withEnd, withLastLine, withSession, type MapRun, type RunTime } from '../shared/map-run';
 import { homePlan, mapWorkLeft } from '../store/map-run';
 import { lastLineOf, mapRunChart, mapRunFiles, type MapRunChart } from '../shared/map-run-chart';
-import { agentHome, teamFrom, type Team } from '../shared/models';
+import { teamFrom, type Team } from '../shared/models';
 import type { Store } from '../shared/store';
-import { resumeCommand } from '../shared/agents';
+import { agentHome, resumeCommand } from '../shared/agents';
 import { MAP_DRAFT, mapRunCommand, startMapRun, type GoOn, type RunFacts } from './agent-run';
 import { runInTerminal } from './run-terminal';
 import { agentsNeedSetup, runNextStep } from './change-list';
 import { apostilOnPath, appName, commentRuns, runModels, showRunProblem } from './run-settings';
 import { openAgentSession, openLink, openRemarkSession, sendRepoRemark, webviewHtml, type NewRemark } from './change-page';
-import { sendToOf } from '../shared/page-data';
+import { sendToOf, waitingRuns } from '../shared/page-data';
 import { graphsData, homeData, type GraphsData, type HomeData } from '../shared/home-data';
 import { repoIdOrNone } from '../shared/git';
 import { connectedApps } from './new-repo-steps';
@@ -489,8 +489,9 @@ export class HomePages {
   private signatureNow(): string {
     const id = repoIdOrNone(this.openFolder());
     const changes = id ? this.store.listChanges(id).map((change) => [change.id, change.savedAt]) : [];
-    const remarks = id ? this.store.repoRemarks(id).map((remark) => [remark.id, remark.state, remark.answeredAt, remark.run?.session]) : [];
-    return JSON.stringify([id && this.store.getMap(id)?.savedAt, id && this.store.getLook(id)?.savedAt, changes, remarks, this.writing, id && this.store.mapRun(id)]);
+    const stored = id ? this.store.repoRemarks(id) : [];
+    const remarks = stored.map((remark) => [remark.id, remark.state, remark.answeredAt, remark.run?.session]);
+    return JSON.stringify([id && this.store.getMap(id)?.savedAt, id && this.store.getLook(id)?.savedAt, changes, remarks, waitingRuns(stored), this.writing, id && this.store.mapRun(id)]);
   }
 
   private addTab(panel: vscode.WebviewPanel, path?: string, page?: string): Tab {

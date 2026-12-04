@@ -5,6 +5,10 @@ import { homedir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import { WRITERS_AT_ONCE } from './map-estimate';
 import { READ_HOOK_COMMAND } from './read-only-command';
+import { isAlive } from './store';
+
+/** The folder whose catalogs, session records and live processes are read: the home folder, or APOSTIL_AGENT_HOME for the checks (never the real one there). */
+export const agentHome = (): string => process.env.APOSTIL_AGENT_HOME || homedir();
 
 /** The apps that have a name of their own: claude-code, codex, antigravity and opencode. */
 export interface AgentSession {
@@ -510,6 +514,29 @@ export function claudeSessionsIn(folder: string, most: number, home = homedir())
     return files.map((file) => ({ session: file.slice(0, -'.jsonl'.length), at: statSync(join(projects, file), { throwIfNoEntry: false })?.mtimeMs ?? 0 }));
   });
   return found.sort((a, b) => b.at - a.at).slice(0, most).map(({ session, at }) => ({ session, at: new Date(at).toISOString() }));
+}
+
+/** A live Claude Code process, from the file that it keeps in ~/.claude/sessions: its session, where it runs, and what it waits for from a person. */
+export interface ClaudeProcess { pid: number; session: string; where: string; waitingFor?: string }
+
+/** Where a Claude Code process runs, in words, by the entry point that its file names. */
+const PROCESS_PLACES: Record<string, string> = { 'claude-desktop': 'the Claude app', 'claude-vscode': 'VS Code', cli: 'a terminal' };
+
+/** The live Claude Code processes of this computer. A file whose process no longer runs is left out. */
+export function claudeProcesses(home = agentHome()): ClaudeProcess[] {
+  const folder = join(home, '.claude', 'sessions');
+  let files: string[];
+  try { files = readdirSync(folder).filter((file) => /^\d+\.json$/.test(file)); } catch { return []; }
+  return files.flatMap((file) => {
+    try {
+      const { pid, sessionId, entrypoint, status, waitingFor } = JSON.parse(readFileSync(join(folder, file), 'utf8'));
+      if (!Number.isInteger(pid) || typeof sessionId !== 'string' || !isAlive(pid)) return [];
+      const waits = status === 'waiting' && typeof waitingFor === 'string' && waitingFor ? { waitingFor } : {};
+      return [{ pid, session: sessionId, where: PROCESS_PLACES[entrypoint] ?? 'another program', ...waits }];
+    } catch {
+      return [];
+    }
+  });
 }
 
 /** The name of a conversation of Antigravity, from ~/.gemini/antigravity-cli/cache/conversation_metadata.json, kept while the file does not change. */

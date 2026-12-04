@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { appendFileSync, chmodSync, mkdirSync, utimesSync, readFileSync, writeFileSync } from 'node:fs';
 import { delimiter, join } from 'node:path';
-import { agentFromEnv, BILLING, claudeSessionsIn, claudeDefaultMode, claudeRunMode, codexDefaultSandbox, INSTALL, installedApps, isOptionProblem, isSignInProblem, mergeAgent, modelWords, opencodeSmallModel, runFix, runProblem, UPDATE, newestLine, newRunCommand, openSessionCommand, resumeCommand, sessionLink, sessionName, sessionOpens, SIGN_IN } from './agents';
+import { agentFromEnv, BILLING, claudeProcesses, claudeSessionsIn, claudeDefaultMode, claudeRunMode, codexDefaultSandbox, INSTALL, installedApps, isOptionProblem, isSignInProblem, mergeAgent, modelWords, opencodeSmallModel, runFix, runProblem, UPDATE, newestLine, newRunCommand, openSessionCommand, resumeCommand, sessionLink, sessionName, sessionOpens, SIGN_IN } from './agents';
 import { tempFolder } from './test-repo';
 import { pullRequestsFromJson, stateOf, type RawPullRequest } from './pull-requests';
 
@@ -362,4 +362,18 @@ test('claudeSessionsIn lists the newest Claude Code sessions of a folder from it
   writeFileSync(join(projects, 'made-up-1', 'subagents', 'agent-a.jsonl'), '{}\n');
   assert.deepEqual(claudeSessionsIn(folder, 2, home), [{ session: 'made-up-2', at: '2026-11-25T09:03:00.000Z' }, { session: 'made-up-3', at: '2026-11-25T09:02:00.000Z' }]);
   assert.deepEqual(claudeSessionsIn('/made-up/other', 5, home), []);
+});
+
+test('claudeProcesses reads the live Claude Code processes from ~/.claude/sessions: its session, where it runs in words, and what it waits for from a person; a file of a process that no longer runs, or that is no JSON, is left out', () => {
+  const home = tempFolder('apostil-agents-');
+  const sessions = join(home, '.claude', 'sessions');
+  mkdirSync(sessions, { recursive: true });
+  const write = (pid: number, fields: object | string) => writeFileSync(join(sessions, `${pid}.json`), typeof fields === 'string' ? fields : JSON.stringify({ pid, ...fields }));
+  write(process.pid, { sessionId: 'made-up-live-0001', entrypoint: 'cli', kind: 'interactive', status: 'waiting', waitingFor: 'permission prompt' });
+  write(99999999, { sessionId: 'made-up-gone-0002', entrypoint: 'claude-desktop', status: 'idle' });
+  write(process.ppid, '{ not json');
+  assert.deepEqual(claudeProcesses(home), [{ pid: process.pid, session: 'made-up-live-0001', where: 'a terminal', waitingFor: 'permission prompt' }]);
+  write(process.pid, { sessionId: 'made-up-live-0001', entrypoint: 'claude-desktop', status: 'busy', waitingFor: null });
+  assert.deepEqual(claudeProcesses(home), [{ pid: process.pid, session: 'made-up-live-0001', where: 'the Claude app' }]);
+  assert.deepEqual(claudeProcesses(join(home, 'none')), []);
 });

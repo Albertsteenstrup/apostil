@@ -312,6 +312,9 @@ test('the state line of a row and of a remark: the first case that applies, the 
   assert.deepEqual(['open', 'sent', 'running', 'done'].map((state) => States.markState({ state })), ['note', 'waiting', 'working', 'answered']);
   assert.equal(States.markState({ state: 'done' }, true), 'seen');
   assert.deepEqual(States.remarkLine({ state: 'running', to: { app: 'claude-code', kind: 'session', session: 's2', name: 'Tests for holds' } }, undefined, false), { text: 'Claude Code · "Tests for holds" is working', dot: 'pulse' });
+  // A run whose process waits for a person says what it waits for, not that it works.
+  assert.deepEqual(States.remarkLine({ state: 'running', run: { waitingFor: 'permission prompt' }, to: { app: 'claude-code', kind: 'session', session: 's2', name: 'Tests for holds' } }, undefined, false), { text: 'Claude Code · "Tests for holds" waits for you: permission prompt', dot: 'ask' });
+  assert.deepEqual(States.remarkLine({ state: 'running', run: { waitingFor: 'permission prompt' } }, undefined, false), { text: 'the agent waits for you: permission prompt', dot: 'ask' });
 
   // The state line names whom a remark waits for, or who works on it, as the picker says the app and the place; how long it works is a relative time.
   const current = { app: 'claude-code', kind: 'current' };

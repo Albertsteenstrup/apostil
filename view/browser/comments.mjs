@@ -459,6 +459,26 @@ try {
   check('a comment to a new session that works has "new session" as the link to its session, with no "· session" after it; a click asks VS Code to open that session',
     /^Claude Code · new session is working · [^·]+$/.test(newSession.text) && newSession.link === 'new session' && newSession.opened === 97, JSON.stringify(newSession));
 
+  // A run whose process waits for a person (a permission prompt in its hidden terminal): the line says what it waits for, with an amber dot, and the name of
+  // its session is the link that shows that terminal.
+  await drawn(() => page.evaluate(() => {
+    App.page.remarks.push({ id: 96, changeId: 0, target: { kind: 'part', part: 'night-job', label: 'Part "Night job"' }, text: 'What does this line mean?', createdAt: new Date().toISOString(), state: 'running', to: { app: 'claude-code', kind: 'session', session: 'made-up-known-0002', name: 'Tests for holds' }, run: { session: 'made-up-known-0002', startedAt: new Date(Date.now() - 6 * 60_000).toISOString(), waitingFor: 'permission prompt' } });
+    App.render();
+  }));
+  await openMark(partTitle('night-job'));
+  const waitLine = page.locator(`${theCard} .st`, { hasText: 'waits for you' });
+  const waits = {
+    text: (await waitLine.textContent().catch(() => '')).trim(), link: await waitLine.locator('a[data-session]').textContent().catch(() => ''),
+    dot: await waitLine.locator('.dot.ask').evaluate((dot) => getComputedStyle(dot).animationName === 'none' && getComputedStyle(dot).backgroundColor !== getComputedStyle(document.querySelector('.dot:not(.ask)') ?? dot).backgroundColor).catch(() => false),
+  };
+  await takePicture(page.locator('.cbox.card'), 'comment-waits-for-you.png');
+  await waitLine.locator('a[data-session]').click({ timeout: 3000 }).catch(() => {});
+  waits.opened = await page.evaluate(() => window.apostilSent.filter((message) => message.type === 'openSession').pop()?.id);
+  await closeCard();
+  await drawn(() => page.evaluate(() => { App.page.remarks = App.page.remarks.filter((remark) => remark.id !== 96); App.render(); }));
+  check('a run whose process waits for a person says "waits for you" and what, with a still amber dot, not that it works; the name of its session is the link that asks VS Code to show its terminal',
+    /^Claude Code · "Tests for holds" waits for you: permission prompt · 6 min$/.test(waits.text) && waits.link === '"Tests for holds"' && waits.dot && waits.opened === 96, JSON.stringify(waits));
+
   // A comment to a new session in a card that stays open: once the session has its id and its answer, the picker of the reply follows from "new session"
   // to that session by its name, the answered line names it with the name as its link, and the reply goes on in that session.
   const answeredBy = 'a0ce2976-1b2c-4d5e-8f90-123456789abc';

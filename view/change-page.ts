@@ -29,7 +29,7 @@ import { fileIcons, pageOptions } from './icon-theme';
 import type { DiagramLayout } from './home-page';
 import { keptPullRequests, pullRequestsLater } from './change-list';
 import { reopenStaleRuns } from './list-rows';
-import { answer, branchPage, filePage, isListening, lookOfPage, marksBeside, notesBeside, pageData, pullLines, pullOnlyPage, takeStart, type PageData, type PullLines } from '../shared/page-data';
+import { answer, branchPage, filePage, isListening, lookOfPage, marksBeside, notesBeside, pageData, pullLines, pullOnlyPage, takeStart, waitingRuns, type PageData, type PullLines } from '../shared/page-data';
 import type { ChangeGo, Step } from '../shared/trail-step';
 import type { WindowTrail } from './trail';
 
@@ -646,14 +646,16 @@ export class ChangePage implements vscode.CustomReadonlyEditorProvider {
   private signatureNow(): string {
     if (this.noChange) {
       const repo = repoIdOrNone(this.openFolder());
-      const remarks = repo ? this.store.repoRemarks(repo).map((remark) => [remark.id, remark.sentAt, remark.state, remark.answeredAt, remark.run?.startedAt]) : [];
-      return JSON.stringify([remarks, this.branchOnly && this.changeOfFolder()]); // the open branch turns into its change once an agent describes it
+      const stored = repo ? this.store.repoRemarks(repo) : [];
+      const remarks = stored.map((remark) => [remark.id, remark.sentAt, remark.state, remark.answeredAt, remark.run?.startedAt]);
+      return JSON.stringify([remarks, waitingRuns(stored), this.branchOnly && this.changeOfFolder()]); // the open branch turns into its change once an agent describes it
     }
     if (this.changeId === undefined) return '';
     const change = this.store.getChange(this.changeId);
-    const remarks = this.store.remarks(this.changeId).map((remark) => [remark.id, remark.sentAt, remark.state, remark.answeredAt, remark.run?.startedAt]);
+    const stored = this.store.remarks(this.changeId);
+    const remarks = stored.map((remark) => [remark.id, remark.sentAt, remark.state, remark.answeredAt, remark.run?.startedAt]);
     const points = this.store.openPoints(this.changeId).map((point) => `${point.id}${point.used}`);
-    return JSON.stringify([change?.savedAt, change?.head, change?.agent, remarks, points, isListening(this.store, change?.agent), change && this.store.getLook(change.repoId)?.savedAt]); // a new look draws the page again
+    return JSON.stringify([change?.savedAt, change?.head, change?.agent, remarks, waitingRuns(stored), points, isListening(this.store, change?.agent), change && this.store.getLook(change.repoId)?.savedAt]); // a new look draws the page again
   }
 
   /** Adds the seconds that the page was visible to the view log, when it hides or closes. */
