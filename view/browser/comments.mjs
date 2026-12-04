@@ -232,6 +232,12 @@ try {
   await page.waitForSelector('body > .win', { timeout: 3000 }).catch(() => {});
   parts.hover = await page.$eval('body > .win', (win) => win.innerText.replace(/\s+/g, ' ').trim()).catch(() => '');
   await page.mouse.move(5, 5);
+  await choose('.pi[data-choice="claude-code:session:made-up-session-0100"]');
+  parts.longPicked = await page.$eval(`${theCard} .pick`, (pick) => {
+    const [app, session] = [pick.querySelector('[data-pick="app"]'), pick.querySelector('[data-pick="session"] .pw')];
+    return { apart: app.getBoundingClientRect().right <= session.getBoundingClientRect().left, appWhole: app.scrollWidth <= app.clientWidth, sessionCut: session.scrollWidth > session.clientWidth };
+  }).catch((error) => String(error));
+  await choose('[data-pick="session"]');
   await choose('[data-more-sessions]');
   parts.all = await page.$$eval(`${theCard} .pmenu .pi[data-choice*=":session:"]`, (all) => all.length);
   await choose('[data-pick="app"]');
@@ -244,8 +250,8 @@ try {
   await choose('[data-pick="app"]');
   await choose('[data-menu-app="claude-code"]'); // the next card starts at Claude Code again
   await closeCard();
-  check('the picker has two parts: a click on the app lists the connected apps, each with its icon at the size of a letter, and one picks that app alone (a new session when it has no session of the change) and closes the menu; a click on the session lists its sessions: a long name is cut, the pointer on it shows the whole name, its folder and when it was last active, and "Show 2 more" shows all its sessions',
-    parts.cut && /^Move the pickup day after the mail is sent and check the notices of the ready shelf .+ Last active \d/.test(parts.hover) && parts.all === 7
+  check('the picker has two parts: a click on the app lists the connected apps, each with its icon at the size of a letter, and one picks that app alone (a new session when it has no session of the change) and closes the menu; a click on the session lists its sessions: a long name is cut, in the menu and in the picker, where the app keeps its whole name beside it, the pointer on it shows the whole name, its folder and when it was last active, and "Show 2 more" shows all its sessions',
+    parts.cut && JSON.stringify(parts.longPicked) === JSON.stringify({ apart: true, appWhole: true, sessionCut: true }) && /^Move the pickup day after the mail is sent and check the notices of the ready shelf .+ Last active \d/.test(parts.hover) && parts.all === 7
       && JSON.stringify(parts.appMenu) === JSON.stringify(['Claude Code ✓', 'Codex', 'OpenCode', 'No agent: keep it as a note'])
       && parts.icons.length >= 3 && parts.icons.every((size) => size > 0 && size <= 14)
       && parts.codex.menus === 0 && parts.codex.picker === 'Send to Codex · new session' && parts.codex.run === 'Luna 6 · High' && JSON.stringify(parts.codex.sessions) === JSON.stringify(['New session ✓'.replace(' ✓', '')]),
