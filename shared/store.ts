@@ -41,7 +41,12 @@ export interface StoredChange {
   agent?: AgentSession; // the agent app and session that made the change
   noteCode?: NoteCode; // the text of the lines of each note at the save, so that a note finds its lines after the branch is gone; missing in a change of an older version
   checked?: string[]; // the ids of the diagrams that a second agent read against their code, and "links:<part id>" for the links that leave a part, for this save; a new save takes them away
+  risk?: Risk; // the risk to merge that a second agent read for this save; `was` is the level before the last save
 }
+
+export type RiskLevel = 'low' | 'medium' | 'high';
+export interface RiskSide { side: 'reach' | 'behaviour' | 'damage'; level: RiskLevel; short: string; text: string; places: { file: string; lines: [number, number] }[] }
+export interface Risk { level: RiskLevel; sides: RiskSide[]; was?: RiskLevel }
 
 export type NewChange = Omit<StoredChange, 'id' | 'savedAt' | 'firstSavedAt' | 'missingSince'>;
 
@@ -208,6 +213,8 @@ const ADDED_COLUMNS: [table: string, column: string, type: string][] = [
   ['open_point', 'target_json', 'text'],
   ['change', 'note_code_json', 'text'],
   ['change', 'first_saved_at', 'text'], // a change of an older store keeps none: the list then takes another date for "created"
+  ['change', 'risk_json', 'text'],
+  ['change', 'risk_was', 'text'],
 ];
 
 type Row = Record<string, any>;
@@ -220,6 +227,7 @@ const toChange = (row: Row): StoredChange => ({
   ...(row.first_saved_at ? { firstSavedAt: row.first_saved_at } : {}),
   missingSince: row.missing_since ?? undefined, agent: row.agent_json ? JSON.parse(row.agent_json) : undefined,
   ...(row.checked_json ? { checked: JSON.parse(row.checked_json) } : {}),
+  ...(row.risk_json ? { risk: { ...JSON.parse(row.risk_json), ...(row.risk_was ? { was: row.risk_was } : {}) } } : {}),
   ...(row.note_code_json ? { noteCode: JSON.parse(row.note_code_json) } : {}),
 });
 
@@ -355,6 +363,7 @@ export class Store {
       on conflict (repo_id, branch) do update set
         folder = excluded.folder, base = excluded.base, head = excluded.head, saved_at = excluded.saved_at,
         file_json = excluded.file_json, checks_json = excluded.checks_json, missing_since = null, checked_json = null,
+        risk_was = coalesce(json_extract(risk_json, '$.level'), risk_was), risk_json = null,
         agent_json = coalesce(excluded.agent_json, agent_json), note_code_json = excluded.note_code_json
       returning id`).get(change.repoId, change.folder, change.branch, change.base, change.head, at,
       JSON.stringify(change.file), JSON.stringify(change.checks), change.agent ? JSON.stringify(change.agent) : null,
@@ -443,6 +452,10 @@ export class Store {
   markChecked(changeId: number, diagrams: string[]): void {
     const stored = this.getChange(changeId)?.checked ?? [];
     this.db.prepare('update change set checked_json = ? where id = ?').run(JSON.stringify([...new Set([...stored, ...diagrams])]), changeId);
+  }
+
+  setRisk(changeId: number, risk: Risk): void {
+    this.db.prepare('update change set risk_json = ? where id = ?').run(JSON.stringify(risk), changeId);
   }
 
   markOpenPointUsed(id: number): void {

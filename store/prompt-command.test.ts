@@ -21,14 +21,14 @@ test('apostil prompt prints what a writer of that kind follows: its prompt, then
     const unknown = runApostil(['prompt', kind]);
     assert.equal(unknown.status, 1);
     assert.equal(unknown.stdout, '');
-    for (const name of ['overview', 'area', 'notes', 'process', 'service', 'mark', 'describe', 'fresh-check']) assert.ok(unknown.stderr.includes(name), name);
+    for (const name of ['overview', 'area', 'notes', 'process', 'service', 'mark', 'describe', 'fresh-check', 'risk-check']) assert.ok(unknown.stderr.includes(name), name);
   }
 });
 
 test('each skill gives a writer the one line that runs apostil prompt with its kind, and never the full text of a writer prompt', () => {
   const lead = { map: skill('apostil-map-repo/SKILL.md'), describe: skill('apostil-describe-change/SKILL.md') };
   for (const kind of Object.keys(WRITER_FILES)) {
-    const said = ['describe', 'fresh-check'].includes(kind) ? lead.describe : lead.map;
+    const said = ['describe', 'fresh-check', 'risk-check'].includes(kind) ? lead.describe : lead.map;
     assert.ok(said.includes(`"First run \`apostil prompt ${kind}\` and follow what it prints."`), kind);
   }
   assert.ok(!lead.map.includes('the full text of') && !lead.describe.includes('the full text of'));

@@ -336,8 +336,11 @@ const States = (() => {
   const markHtml = (state, app, count = 1, thread) => `<i class="cb ${state}"${thread ? ` data-thread="${thread}"` : ''}>${bubbleSvg()}`
     + `${state !== 'note' && AGENT_WORDS[app] ? `<img src="agents/${app}.svg" alt="${esc(AGENT_WORDS[app])}">` : ''}${count > 1 ? `<b class="n">${count}</b>` : ''}</i>`;
 
+  /** The risk to merge of a change in its colour: "high risk", or other words such as the level alone. */
+  const riskHtml = (level, words = `${level} risk`) => `<span class="risk ${level}">${words}</span>`;
+
   return {
-    WORDS, APP_WORDS, agoWords, sessionTo, sendChoices, choiceKey, startChoice, choiceWords, sessionWords, forWords, rowLine, rowState, remarkLine,
+    riskHtml, WORDS, APP_WORDS, agoWords, sessionTo, sendChoices, choiceKey, startChoice, choiceWords, sessionWords, forWords, rowLine, rowState, remarkLine,
     effortWord, nearestEffort, runWords,
     threadLead, threadState, markState, foldPulls, foldRows, stackOrder, lineHtml, markHtml, bubbleSvg, BUBBLE_PATH, pullTip, pullIcon,
   };

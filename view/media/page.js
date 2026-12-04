@@ -552,7 +552,7 @@ document.addEventListener('click', (event) => {
   const folder = target.closest('[data-folder]');
   if (folder) return tell({ type: 'revealFolder', path: folder.dataset.folder });
   const file = target.closest('[data-open-file]');
-  if (file) return App.fileClick(file.dataset.openFile, event);
+  if (file) return App.fileClick(file.dataset.openFile, event, file.dataset.lines?.split(',').map(Number));
   const step = target.closest('[data-step]');
   if (step) return App.diffs ? App.diffs.stepFile(Number(step.dataset.step)) : App.step(Number(step.dataset.step), 'first');
   const change = target.closest('[data-change]');

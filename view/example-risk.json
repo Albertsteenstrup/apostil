@@ -1,0 +1,20 @@
+{
+  "level": "high",
+  "sides": [
+    {
+      "side": "reach", "level": "medium", "short": "night job and desk",
+      "text": "The night job offers copies through the hold service, and the desk board reads the ready shelf that the offers fill.",
+      "places": [{ "file": "src/library/lending/hold_service.py", "lines": [188, 195] }, { "file": "src/library/night_jobs.py", "lines": [238, 250] }]
+    },
+    {
+      "side": "behaviour", "level": "low", "short": "loans work as before",
+      "text": "Loans and returns give the same answers as before; only the new hold calls answer differently.",
+      "places": [{ "file": "src/library/lending/hold_service.py", "lines": [208, 217] }]
+    },
+    {
+      "side": "damage", "level": "high", "short": "no way back",
+      "text": "Migration 0042 drops the reservation tables after it moves only the open reservations, so going back loses the rest.",
+      "places": [{ "file": "db/migrations/0042_holds.sql", "lines": [53, 61] }]
+    }
+  ]
+}

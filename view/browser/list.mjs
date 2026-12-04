@@ -57,6 +57,10 @@ try {
   const homeSent = await list.evaluate(() => window.apostilSent.some((message) => message.type === 'home'));
   check('the first row of the side bar is "Home" with the logo mark, the main branch that Home shows and the name of the repo, and a click asks VS Code for Home; the list of a repo with no map and no saved change shows "Home" and the head "Changes" only: no press, no set-up step and no example',
     homeRow.first && homeRow.text === 'Home⎇ mainlibrary-app' && homeRow.mark && homeSent && emptyList.words === 0 && emptyList.home && /^Home.*Changes$/.test(emptyList.text), JSON.stringify({ homeRow, homeSent, emptyList }));
+  const risks = await list.$$eval('.row[data-id] .mt', (all) => all.map((facts) => [facts.textContent.replace(/^.* · \+[\d,]+ −[\d,]+/, ''), facts.querySelector('.risk') && getComputedStyle(facts.querySelector('.risk')).color]));
+  await takePicture(list, 'd-side-bar.png');
+  check('the facts of a row end with the risk to merge in its colour, "· high risk" in red and "· low risk" in green; a row with no risk has no word',
+    JSON.stringify(risks) === '[[" · high risk","rgb(180, 35, 24)"],[" · low risk","rgb(4, 120, 87)"],["",null]]', JSON.stringify(risks));
   const pullLines = await list.$$eval('.pr', (all) => all.map((pr) => [...pr.querySelectorAll('.pn, .pw, .place')].map((el) => el.textContent).join(''))); // the words, without the people
   const fold = await list.textContent('.more').catch(() => '');
   const foldInRow = await list.evaluate(() => document.querySelector('.more')?.closest('.row')?.dataset.id);

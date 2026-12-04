@@ -106,6 +106,38 @@ try {
       && first.parts === 6 && /In no part · 24 files/.test(first.noPart) && first.summary === '', JSON.stringify(first));
   await shot('1-change-with-one-card');
 
+  // The risk to merge after "not checked yet": one word in red, and after a new read what it was before, struck through. The pointer on it opens its
+  // window: a row for each side with its level, its sentence and its places, then the foot.
+  const riskWord = `${changeSection} .sh [data-risk]`;
+  const word = await page.$eval(riskWord, (el) => ({ text: el.textContent, color: getComputedStyle(el.querySelector('.risk')).color })).catch(() => ({}));
+  await takePicture(page.locator(changeSection), 'a1-risk-word.png');
+  await drawn(() => page.evaluate(() => { Object.assign(App.page.risk, { level: 'medium', was: 'high' }); App.render(); }));
+  const lowerNow = await page.$eval(riskWord, (el) => ({ text: el.textContent, struck: el.querySelector('s')?.textContent })).catch(() => ({}));
+  await takePicture(page.locator(`${changeSection} .sh`), 'c-medium-risk-was-high.png');
+  await drawn(() => page.evaluate(() => { Object.assign(App.page.risk, { level: 'high', was: undefined }); App.render(); }));
+  await page.hover(`${riskWord} .risk`);
+  const riskWindow = (await hoverWindow()) ? await page.evaluate(() => ({
+    title: `${document.querySelector('.win .tb b').textContent} · ${document.querySelector('.win .tb .sub').textContent}`, rows: [...document.querySelectorAll('.win .rk')].map((row) => row.innerText.replace(/\s+/g, ' ').trim()),
+    places: [...document.querySelectorAll('.win .rk .pl a')].map((link) => `${link.dataset.openFile}:${link.dataset.lines}`), foot: document.querySelector('.win .rkf')?.textContent,
+  })) : {};
+  await shot('b-risk-window');
+  check('after "not checked yet" the risk to merge is one word in red, "high risk", and "medium risk was high" after a new read; the pointer on it opens the window "High risk to merge" with a row for each side: its name, its level, its sentence and its places as links to the code; then the foot with "Lower the risk…"',
+    word.text === '· high risk' && word.color === 'rgb(180, 35, 24)' && lowerNow.text === '· medium risk was high' && lowerNow.struck === 'high' && riskWindow.title === 'High risk to merge · read by a second agent' && riskWindow.rows?.length === 3
+      && riskWindow.rows[1].startsWith('Behaviour low Loans') && riskWindow.rows[2] === 'Damage high Migration 0042 drops the reservation tables after it moves only the open reservations, so going back loses the rest. 0042_holds.sql 53–61'
+      && riskWindow.places.join() === 'src/library/lending/hold_service.py:188,195,src/library/night_jobs.py:238,250,src/library/lending/hold_service.py:208,217,db/migrations/0042_holds.sql:53,61'
+      && riskWindow.foot === 'The highest side sets the risk; a side not read counts as high.Lower the risk…', JSON.stringify({ word, lowerNow, riskWindow }));
+  // "Lower the risk…" opens a new comment on the whole change that starts with the request and the sentence of each side at medium or high.
+  if (riskWindow.foot) await page.click('.win [data-lower-risk]');
+  const lowered = await page.waitForSelector('.cbox [data-field="new"]', { timeout: 3000 }).then(() => page.evaluate(() => ({
+    on: document.querySelector('.cbox .ch').textContent, words: document.querySelector('.cbox [data-field="new"]').innerText, focused: document.activeElement?.dataset.field,
+  }))).catch(() => ({}));
+  await shot('c-lower-the-risk');
+  const sentences = await page.evaluate(() => [0, 2].map((at) => App.page.risk.sides[at].text).join(' ')); // the second side is low
+  check('"Lower the risk…" opens a new comment on the whole change, with the keyboard in it, that starts with the request, the sentences of the sides at medium or high, and "Then describe the change again for Apostil."',
+    lowered.on === 'Adds holds for books that are out' && lowered.focused === 'new'
+      && lowered.words === `Lower the merge risk of this change without changing what it does. ${sentences} Then describe the change again for Apostil.`, JSON.stringify(lowered));
+  await page.keyboard.press('Escape');
+
   // A file with removed lines: its hover window, beside its part, shows the diff as VS Code's diff editor does.
   const requests = '#view .f[data-file$="/requests.py"]';
   await page.hover(requests);
@@ -559,6 +591,16 @@ try {
   await drawn(() => page.click('.switch a[data-view="diffs"]'));
   const listed = await diffsShown();
   await shot('20-diffs');
+  // "Read first" on top of the list: a row for each place of a side of the risk at medium or high, the high side first, with the few words of its side.
+  // A click shows that file at those lines.
+  const readFirst = await page.$$eval('.diffs .rf', (rows) => rows.map((row) => row.textContent));
+  await shot('d-read-first');
+  await page.click('.diffs .rf');
+  const shownAt = await page.waitForFunction(() => document.querySelector('#view > .file-left .l.flash[data-line]'), null, { timeout: 5000 })
+    .then(() => page.evaluate(() => ({ file: App.diffs.here()?.path, lines: [...document.querySelectorAll('#view > .file-left .l.flash[data-line]')].map((row) => Number(row.dataset.line)) }))).catch(() => ({}));
+  check('"Diffs" has "Read first" on top of its list: a row for each place of a side of the risk at medium or high, the high side first, with the few words of its side; a click shows that file at those lines',
+    listed.parts[0] === 'Read first' && readFirst.join('|') === '0042_holds.sql 53–61no way back|hold_service.py 188–195night job and desk|night_jobs.py 238–250night job and desk'
+      && shownAt.file === 'db/migrations/0042_holds.sql' && shownAt.lines?.[0] === 53 && shownAt.lines.at(-1) === 61, JSON.stringify({ parts: listed.parts, readFirst, shownAt }));
   await page.click('.diffs .dmore[data-more-files]');
   const foldedFile = await page.$eval('.diffs .dfile.quiet.shut', (el) => el.dataset.file);
   await page.click(`.diffs .dfile.quiet[data-file="${foldedFile}"] .dh .c`);
@@ -569,7 +611,7 @@ try {
   await drawn(() => page.click('#view > .file-left .fh a'));
   const fromDiffs = await page.evaluate(() => App.state.file);
   check('"Diffs" lists the first 20 files of each part and at most 5 generated files as closed rows, folds the rest behind "4 more files in In no part" and "3 more files", and shows the first file beside the list; "4 more files" shows the rest, a click on a row shows its file and marks the row, no row opens, and a click on the name of the file opens it',
-    listed.files === 41 && listed.folded === 5 && listed.more === '4 more files in In no part,3 more files in Generated' && listed.parts[0] === 'Holds tab' && listed.parts.at(-1) === 'Generated'
+    listed.files === 41 && listed.folded === 5 && listed.more === '4 more files in In no part,3 more files in Generated' && listed.parts[1] === 'Holds tab' && listed.parts.at(-1) === 'Generated'
       && listed.open === 0 && listed.file === listed.first && unfolded.files === 45 && unfolded.folded === 5 && unfolded.more === '3 more files in Generated'
       && unfolded.shown === foldedFile && unfolded.here === foldedFile && unfolded.open === 0 && fromDiffs === dialog, JSON.stringify({ listed, unfolded, foldedFile, fromDiffs }));
 

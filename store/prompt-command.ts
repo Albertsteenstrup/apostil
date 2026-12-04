@@ -22,6 +22,7 @@ export const WRITER_FILES: Record<string, string[]> = {
   mark: [`${MAP}/mark-writer-prompt.md`, RULES],
   describe: [`${DESCRIBE}/writer-prompt.md`, RULES],
   'fresh-check': [`${DESCRIBE}/fresh-check-prompt.md`],
+  'risk-check': [`${DESCRIBE}/risk-check-prompt.md`],
 };
 
 export const PROMPT_USAGE = {

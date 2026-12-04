@@ -52,6 +52,13 @@ Do not give it the brief, the writer's report, the chat, or your own opinion of 
 
 Each checker saves its open points with `apostil open-points`, and marks each diagram it read, and the links that leave its part, with `apostil checked`. The owner sees them in Apostil.
 
+At the same time, start one more fresh checker for the whole change, on the same model. It judges how risky the change is to merge. Give it only these two things:
+
+- the line "First run `apostil prompt risk-check` and follow what it prints.",
+- the path of the worktree.
+
+It saves the risk with `apostil risk`.
+
 The fresh check is a part of every description, not an extra. Each node and arrow of a diagram, and each link between parts, points at code, but the save only checks that the lines exist, not that they do what the diagram says. Only a reader who did not write the diagram can say that. The page says beside the title of each diagram, also of the diagram of the change, whether it was checked, so a description with no fresh check says "not checked yet".
 
 ## Which agent made the change
@@ -60,7 +67,7 @@ The fresh check is a part of every description, not an extra. Each node and arro
 
 ## Step 4: Report
 
-Tell the owner in 2 or 3 lines: the change is saved, what the writer left open (if anything), and how many open points the checkers stored. Do not repeat the change file. End with the line of "Links to Apostil", when it asks for one.
+Tell the owner in 2 or 3 lines: the change is saved, what the writer left open (if anything), how many open points the checkers stored, and the risk to merge. Do not repeat the change file. End with the line of "Links to Apostil", when it asks for one.
 
 ## Links to Apostil
 

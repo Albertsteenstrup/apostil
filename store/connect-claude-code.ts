@@ -145,7 +145,7 @@ export function keepOutOfGit(folder: string, path = OWN_SETTINGS): void {
 }
 
 /** The draft files that a writer puts in the top folder of a repo. A saved draft is removed; one that stays must not show as a new file. */
-export const DRAFT_LINES = ['/apostil-draft.json', '/apostil-points*.json', '/apostil-map.json', '/apostil-diagram*.json', '/apostil-notes*.json', '/apostil-processes*.json', '/apostil-marks*.json', '/apostil-icon-*', '/apostil-look*', '/apostil-issue.md'];
+export const DRAFT_LINES = ['/apostil-draft.json', '/apostil-points*.json', '/apostil-risk.json', '/apostil-map.json', '/apostil-diagram*.json', '/apostil-notes*.json', '/apostil-processes*.json', '/apostil-marks*.json', '/apostil-icon-*', '/apostil-look*', '/apostil-issue.md'];
 
 /** Adds a line to the exclude file of the repo, unless it is there. */
 export function addExcludeLine(folder: string, path: string): void {

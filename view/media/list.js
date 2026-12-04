@@ -56,15 +56,16 @@ function stateHtml(row) {
   return icon && text ? `<span class="state">${icon}${esc(text)}</span>` : States.lineHtml({ ...line, text });
 }
 
-const FACTS = ['age', 'commits', 'files', 'added', 'removed', 'author'];
-/** The facts line of a row: age, commits, files, added and removed lines; a rule names the facts that show, in their order (`names`). */
+const FACTS = ['age', 'commits', 'files', 'added', 'removed', 'author', 'risk'];
+/** The facts line of a row: age, commits, files, added and removed lines, and the risk to merge when a second agent read it; a rule names the facts that show, in their order (`names`). */
 function factsHtml(row, fields, names) {
-  if (!names) return `<div class="mt">${esc(row.age)} · ${plural(row.commits, 'commit')} · ${plural(row.files, 'file')} · <span class="lc">${countsHtml(row) || '+0'}</span></div>`;
+  const risk = row.risk ? States.riskHtml(row.risk) : '';
+  if (!names) return `<div class="mt">${esc(row.age)} · ${plural(row.commits, 'commit')} · ${plural(row.files, 'file')} · <span class="lc">${countsHtml(row) || '+0'}</span>${risk && ` · ${risk}`}</div>`;
   const parts = [];
   names.forEach((name, at) => {
     if (name === 'removed' && names[at - 1] === 'added') return; // added and removed side by side are one count, as with no rule
     const counts = name === 'added' ? { added: row.added, removed: names[at + 1] === 'removed' ? row.removed : 0 } : { removed: row.removed };
-    const one = { age: esc(row.age), commits: plural(row.commits, 'commit'), files: plural(row.files, 'file'), author: esc(fields.author) }[name]
+    const one = { age: esc(row.age), commits: plural(row.commits, 'commit'), files: plural(row.files, 'file'), author: esc(fields.author), risk }[name]
       ?? `<span class="lc">${countsHtml(counts) || (name === 'added' ? '+0' : '−0')}</span>`;
     if (one) parts.push(one);
   });

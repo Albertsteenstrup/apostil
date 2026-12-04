@@ -15,7 +15,7 @@ import { findTests } from '../shared/find-tests';
 import { repoFiles, repoId, tryGit, untrackedInRepo } from '../shared/git';
 import { readScope } from '../shared/map-scope';
 import { whyLine } from '../shared/note-groups';
-import { Store, storeFolder, type NewOpenPoint, type RemarkTarget, type StoredChange } from '../shared/store';
+import { Store, storeFolder, type NewOpenPoint, type RemarkTarget, type Risk, type RiskLevel, type RiskSide, type StoredChange } from '../shared/store';
 import { cleanup } from './cleanup';
 import { connectClaudeCode } from './connect-claude-code';
 import { doctor } from './doctor';
@@ -48,6 +48,7 @@ const USAGE: Record<string, string> = {
   'for-check': 'apostil for-check [--part <id>] [--base <commit>]',
   'open-points': 'apostil open-points <points.json> (or - for standard input) [--part <id>]',
   checked: 'apostil checked <diagram id> [<diagram id> ...] [links] [--part <id>]',
+  risk: 'apostil risk <risk.json> (or - for standard input) (the risk to merge of the change of this branch: a list of the sides reach, behaviour and damage)',
   context: 'apostil context [--mark-sent]',
   answer: 'apostil answer <remark id> <text>',
   comment: 'apostil comment diffs|<file>|<file>:<first>[-<last>] <text> [--removed] [--agent <app>] (a comment of a reviewing agent on the change of this branch: on every diff, a changed file, or its lines; --removed: removed lines, counted in the file as it was)',
@@ -76,6 +77,24 @@ const USAGE: Record<string, string> = {
   ...PROMPT_USAGE,
 };
 const POINT_KINDS = ['note-not-supported', 'no-note', 'thing-not-supported'];
+const SIDES = ['reach', 'behaviour', 'damage'];
+const LEVELS: RiskLevel[] = ['low', 'medium', 'high'];
+const isPlace = (place: { file?: unknown; lines?: unknown }): boolean => typeof place?.file === 'string' && Array.isArray(place.lines) && place.lines.length === 2 && place.lines.every(Number.isInteger);
+
+/** The risk of a change from the sides that a second agent read: the highest side, and a side that is not there counts as high. Else what is wrong, in one line. */
+function riskOf(sides: RiskSide[]): Risk | string {
+  if (!Array.isArray(sides) || !sides.every((one) => typeof one?.text === 'string' && Array.isArray(one.places) && one.places.length <= 3 && one.places.every(isPlace))) {
+    return 'The JSON must be a list of sides: { "side", "level", "short", "text", "places": [{ "file", "lines": [first, last] }] }, with at most 3 places.';
+  }
+  const wrong = sides.find((one, at) => !SIDES.includes(one.side) || sides.findIndex((other) => other.side === one.side) !== at);
+  if (wrong) return `Name each side once: reach, behaviour or damage. "${wrong.side}" is not one, or comes twice.`;
+  const level = sides.find((one) => !LEVELS.includes(one.level));
+  if (level) return `The level of "${level.side}" is low, medium or high, not "${level.level}".`;
+  const long = sides.find((one) => typeof one.short !== 'string' || one.short.trim().split(/\s+/).length > 5);
+  if (long) return `The short of "${long.side}" has at most 5 words.`;
+  const highest = Math.max(...SIDES.map((side) => LEVELS.indexOf(sides.find((one) => one.side === side)?.level ?? 'high')));
+  return { level: LEVELS[highest], sides };
+}
 
 /** Says what is wrong with an open point at a node or an arrow of a diagram of the change, or at a link between parts (no "diagram"), or undefined when it names one. */
 function thingProblem(file: ChangeFile, point: NewOpenPoint): string | undefined {
@@ -164,6 +183,14 @@ function run(store: Store, command: string, [argument = '', ...more]: string[], 
       store.setOpenPoints(change.id, points, part);
       cleanup(store, new Date());
       return done(afterSave({ changeId: change.id, openPoints: points.length }, folder, argument));
+    }
+    case 'risk': {
+      const change = changeOfFolder(store, folder);
+      if (!change) return failed(NO_CHANGE);
+      const risk = riskOf(readJson(argument) as RiskSide[]);
+      if (typeof risk === 'string') return failed(risk);
+      store.setRisk(change.id, risk);
+      return done(afterSave({ changeId: change.id, risk: risk.level }, folder, argument));
     }
     case 'checked': {
       const change = changeOfFolder(store, folder);

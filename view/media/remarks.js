@@ -158,8 +158,8 @@ const Remarks = (() => {
     if (!picking.lines) aim(thingAt([...document.querySelectorAll(':hover')].pop() ?? document.body)?.els);
   }
 
-  /** The card of a new comment on a thing, empty, with the cursor in its box. `point`: the open point that it answers. */
-  function openNew(target, at, point) {
+  /** The card of a new comment on a thing, with the cursor in its box: empty, or with the start `words`. `point`: the open point that it answers. */
+  function openNew(target, at, point, words) {
     const { point: fromNote, ...place } = target;
     closeCard();
     Hover.hide();
@@ -168,10 +168,10 @@ const Remarks = (() => {
     // The words that the box starts with, from a rule of "comment-box" of the look of the repo.
     const look = App.page?.look;
     const fields = { on: place.label ?? '' };
-    const words = look && typeof Marks === 'object' && Marks.resolve(look.rules, { kind: 'comment-box', diagram: place.diagram, fields }, look.one).content?.words;
-    if (words) {
+    const fromLook = look && typeof Marks === 'object' && Marks.resolve(look.rules, { kind: 'comment-box', diagram: place.diagram, fields }, look.one).content?.words;
+    if (words || fromLook) {
       const field = card.el.querySelector('[data-field="new"]');
-      field.innerHTML = Marks.fillWords(esc(words), fields);
+      field.innerHTML = words ? esc(words) : Marks.fillWords(esc(fromLook), fields);
       card.start = field.innerText.trim(); // only these words in the box count as nothing typed
     }
     focusField(card.el, 'new');
@@ -1322,5 +1322,5 @@ const Remarks = (() => {
     open();
   }
 
-  return { openFromVsCode, boxOn, paint, repaint, paintNotes, draw, show: showAndOpen };
+  return { openFromVsCode, openNew, boxOn, paint, repaint, paintNotes, draw, show: showAndOpen };
 })();

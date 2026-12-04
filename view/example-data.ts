@@ -130,6 +130,7 @@ put?.clean(); // the files of the writers leave the repo before the page of the 
 
 // Made up: a second agent read the flow chart; the other diagrams are not checked yet.
 const page = examplePage(folder, base, file, points, remarks, agent, apps, map, changeId, ['offer-flow'], sendTo); // the id of the stored change, so that the graphs pages open this page
+if (example) page.risk = JSON.parse(readFileSync(join(__dirname, '../../view/example-risk.json'), 'utf8')); // made up: the risk that a second agent read
 
 // Each made-up look of the example (view/check-example/look/look*.json), saved as a writer saves it, one after the other: "look.json" (with
 // its second set and its marks) is "?look=1", "look-<name>.json" is "?look=<name>". Home and the note cards are read after each save.
@@ -221,8 +222,8 @@ const row = (fields: Partial<ListRow>): ListRow => ({
 });
 // Made up: the dates of the rows. Modified, newest first: the example branch, the follow-up, the change with no agent. Created: the follow-up, the example branch, the change with no agent (its first commit).
 const rows = [
-  row({ id: 0, open: true, agent: agentOf(agent), phrase: `${page.checks.filesInNoPart.length} files in no part`, remarks: { sent: 1, running: 1, done: 1 }, firstSavedAt: minutesAgo(26 * 60), firstCommitAt: minutesAgo(30 * 60) }),
-  row({ id: 1, branch: 'made-up/follow-up', age: '3 hours ago', savedAt: minutesAgo(180), firstSavedAt: minutesAgo(200), firstCommitAt: minutesAgo(210), commits: 1, files: 2, added: 40, removed: 6, agent: agentOf(agent) }),
+  row({ id: 0, open: true, agent: agentOf(agent), phrase: `${page.checks.filesInNoPart.length} files in no part`, remarks: { sent: 1, running: 1, done: 1 }, risk: page.risk?.level, firstSavedAt: minutesAgo(26 * 60), firstCommitAt: minutesAgo(30 * 60) }),
+  row({ id: 1, branch: 'made-up/follow-up', age: '3 hours ago', savedAt: minutesAgo(180), firstSavedAt: minutesAgo(200), firstCommitAt: minutesAgo(210), commits: 1, files: 2, added: 40, removed: 6, agent: agentOf(agent), risk: 'low' }),
   row({ id: 2, branch: 'made-up/without-agent', age: '1 day ago', savedAt: minutesAgo(24 * 60), firstCommitAt: minutesAgo(50 * 60), commits: 2, files: 4, added: 120, removed: 30, phrase: 'out of date' }),
 ];
 const pulls = {

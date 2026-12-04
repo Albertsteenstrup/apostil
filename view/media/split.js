@@ -700,6 +700,15 @@ function diffsPage(into, list) {
 
   const rows = list && drawDiffs(list, { scroller: list, closed: true, rows: true });
   if (rows) rows.onHead = (section) => queue(() => show(section.dataset.file, 0));
+  const risky = (App.page.risk?.sides ?? []).filter((side) => side.level !== 'low').sort((a, b) => (b.level === 'high') - (a.level === 'high'));
+  const readFirst = risky.flatMap((side) => side.places.map((place) => `<div class="rf" data-read="${esc(JSON.stringify(place))}">${esc(baseName(place.file))} ${place.lines.join('–')}<i class="c">${esc(side.short)}</i></div>`));
+  if (rows && readFirst.length) {
+    rows.el.insertAdjacentHTML('afterbegin', `<div class="dgroup"><div class="dp">Read first</div>${readFirst.join('')}</div>`);
+    rows.el.addEventListener('click', async (event) => {
+      const place = event.target.closest('[data-read]') && JSON.parse(event.target.closest('[data-read]').dataset.read);
+      if (place && !(await self.reveal(place))) App.fileClick(place.file, event, place.lines);
+    });
+  }
 
   /** The row of a file in the list; "57 more files" opens first. */
   const rowOf = (path) => {

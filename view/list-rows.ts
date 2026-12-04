@@ -2,7 +2,7 @@
 
 import { changeRows, savedWords } from '../shared/change-rows';
 import { baseOf, changedFiles, commitsOf, currentBranch, repoId, tryGit } from '../shared/git';
-import type { Store } from '../shared/store';
+import type { RiskLevel, Store } from '../shared/store';
 import { agentOf, type PageAgent } from '../shared/page-data';
 
 export interface ListRow {
@@ -22,6 +22,7 @@ export interface ListRow {
   agent?: PageAgent;
   remarks: { sent: number; running: number; done: number };
   uncounted?: string; // the saved commit is not in this clone: one quiet line in place of the counts
+  risk?: RiskLevel; // the risk to merge that a second agent read for the last save
 }
 
 /** Rows of one agent session under one head. A group with no agent has no head. */
@@ -56,7 +57,7 @@ export function listRows(store: Store, folder: string): ListRow[] {
     return {
       id: row.id, branch: row.branch, folder: row.readIn, age: ageOf(row.savedAt), savedAt: row.savedAt, firstSavedAt: row.firstSavedAt, firstCommitAt: row.firstCommitAt,
       commits: row.commits, files: row.files, added: row.added, removed: row.removed,
-      open: row.branch === branch, agent: change?.agent && agentOf(change.agent), remarks, ...(row.saved?.missing ? { uncounted: savedWords(row.saved) } : {}),
+      open: row.branch === branch, agent: change?.agent && agentOf(change.agent), remarks, ...(row.saved?.missing ? { uncounted: savedWords(row.saved) } : {}), ...(change?.risk ? { risk: change.risk.level } : {}),
       phrase: row.outOfDate ? 'out of date' : row.filesInNoPart ? `${row.filesInNoPart} file${row.filesInNoPart === 1 ? '' : 's'} in no part` : row.branch === branch ? 'open folder' : '',
     };
   });

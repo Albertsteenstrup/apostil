@@ -176,6 +176,37 @@ test('the command line saves a draft and prints the result, and a broken draft g
 
   const help = apostil('save', '--help');
   assert.equal(help.status, 0);
-  assert.equal(JSON.parse(help.stdout).commands.length, 54); // with apostil overview, apostil find, apostil why, apostil hint, apostil pr-hook, apostil read-hook and apostil comment
+  assert.equal(JSON.parse(help.stdout).commands.length, 55); // with apostil overview, apostil find, apostil why, apostil hint, apostil pr-hook, apostil read-hook, apostil comment and apostil risk
+  repo.remove();
+});
+
+test('apostil risk refuses a wrong side in one line; the risk is the highest side, and a side that is not there counts as high; a new save of the change file clears the risk and keeps its level as "was"', () => {
+  const repo = makeTestRepo();
+  const home = tempFolder('apostil-home-');
+  const apostil = (...args: string[]) => runApostil([...args, '--folder', repo.folder], { env: { APOSTIL_HOME: home } });
+  const draft = join(tempFolder('apostil-draft-'), 'draft.json');
+  const risk = (sides: object[]) => { writeFileSync(draft, JSON.stringify(sides)); return apostil('risk', draft); };
+  const side = (name: string, level: string, short = 'one short reason') => ({ side: name, level, short, text: 'A sentence.', places: [{ file: 'src/app.py', lines: [5, 6] }] });
+  assert.equal(risk([side('reach', 'low')]).status, 1); // no saved change yet
+  writeFileSync(draft, JSON.stringify(testChangeFile()));
+  apostil('save', draft);
+
+  for (const wrong of [[side('reach', 'low'), side('reach', 'high')], [side('size', 'low')], [side('reach', 'huge')], [side('reach', 'low', 'six words are one too many')]]) {
+    const refused = risk(wrong);
+    assert.equal(refused.status, 1, JSON.stringify(wrong));
+    assert.equal(JSON.parse(refused.stdout).problems.length, 1);
+  }
+  assert.equal(JSON.parse(risk([side('reach', 'low'), side('behaviour', 'medium'), side('damage', 'low')]).stdout).risk, 'medium');
+  assert.equal(JSON.parse(risk([side('reach', 'low'), side('damage', 'low')]).stdout).risk, 'high');
+  const store = new Store(home);
+  const stored = () => store.findChange(repoId(repo.folder), 'feature')?.risk;
+  assert.deepEqual(stored(), { level: 'high', sides: [side('reach', 'low'), side('damage', 'low')] });
+
+  writeFileSync(draft, JSON.stringify(testChangeFile()));
+  apostil('save', draft);
+  assert.equal(stored(), undefined);
+  risk([side('reach', 'low'), side('behaviour', 'medium'), side('damage', 'low')]);
+  assert.deepEqual([stored()?.level, stored()?.was], ['medium', 'high']);
+  store.close();
   repo.remove();
 });

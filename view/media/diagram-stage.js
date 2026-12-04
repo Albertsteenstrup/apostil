@@ -1105,6 +1105,29 @@ async function drawSmall(into, diagram) {
   svg?.removeAttribute('height');
 }
 
+/** The risk to merge after "checked": "high risk", or "medium risk was high" when a new read changed it; nothing with no risk. */
+const riskWordHtml = (risk) => (risk ? `<span class="dfact" data-risk>· ${States.riskHtml(risk.level)}${risk.was && risk.was !== risk.level ? ` <span class="was">was <s>${risk.was}</s></span>` : ''}</span>` : '');
+
+/** The window of the risk word: one row for each side with its level, its sentence and its places, and "Lower the risk…", which starts a comment on the whole change. */
+function riskWindow(risk, word) {
+  const capital = (text) => `${text[0].toUpperCase()}${text.slice(1)}`;
+  const rows = ['reach', 'behaviour', 'damage'].map((name) => {
+    const side = risk.sides.find((one) => one.side === name) ?? { level: 'high', text: 'Not read.', places: [] };
+    const places = side.places.map(({ file, lines }) => `<a data-open-file="${esc(file)}" data-lines="${lines}">${esc(baseName(file))} ${lines.join('–')}</a>`).join(' · ');
+    return `<div class="rk"><div><b>${capital(name)}</b>${States.riskHtml(side.level, side.level)}</div><div>${esc(side.text)}<div class="pl">${places}</div></div></div>`;
+  }).join('');
+  const lower = () => {
+    const box = word.getBoundingClientRect();
+    const words = ['Lower the merge risk of this change without changing what it does.', ...risk.sides.filter((side) => side.level !== 'low').map((side) => side.text), 'Then describe the change again for Apostil.'];
+    Remarks.openNew(Places.target({ kind: 'diagram' }), { x: box.left, y: box.bottom }, undefined, words.join(' '));
+  };
+  return {
+    title: `${capital(risk.level)} risk to merge`, sub: 'read by a second agent', width: 560,
+    body: `<div class="rkw ${risk.level}">${rows}<div class="rkf">The highest side sets the risk; a side not read counts as high.<a data-lower-risk>Lower the risk…</a></div></div>`,
+    ready: (body) => body.querySelector('[data-lower-risk]').addEventListener('click', lower),
+  };
+}
+
 /**
  * The page of the change: one card with the diagram of the change. Its title row shows the total diff, and whether its links were checked;
  * one quiet line under it names the diagrams of the repo map that the change touches, each a link to it with its diff.
@@ -1122,10 +1145,12 @@ async function drawSections(into, fromPart, tie) {
   const fields = slots.content?.fields;
   const total = !fields ? `${plural(page.files.length, 'file')} ${countsHtml({ added, removed })}`
     : fields.map((field) => ({ files: plural(page.files.length, 'file'), added: countsHtml({ added }), removed: countsHtml({ removed }) })[field]).filter(Boolean).join(' ');
-  const row = { title: `<b>${esc(page.title)}</b>`, total: total && `<span class="total">${total}</span>`, checked };
-  const order = !fields ? ['title', 'total', 'checked'] : [...new Set(fields.map((field) => (['files', 'added', 'removed'].includes(field) ? 'total' : field)))];
+  const row = { title: `<b>${esc(page.title)}</b>`, total: total && `<span class="total">${total}</span>`, checked, risk: riskWordHtml(page.risk) };
+  const order = !fields ? ['title', 'total', 'checked', 'risk'] : [...new Set(fields.map((field) => (['files', 'added', 'removed'].includes(field) ? 'total' : field)))];
   into.innerHTML = `<section class="sec" data-section="change"><div class="sh" ${Places.attrs({ kind: 'diagram' })}>${order.map((field) => row[field] ?? '').join('')}</div>`
     + (onMap && (!fields || fields.includes('map')) ? `<div class="alters">${onMap}</div>` : '') + '<div class="sb"></div></section>';
+  const word = into.querySelector('[data-risk]');
+  if (word) Hover.attach(word, () => riskWindow(page.risk, word));
   Marks.paintBox(into.firstChild, slots);
   const body = into.querySelector('.sb');
   await drawChange(body, fromPart, tie);

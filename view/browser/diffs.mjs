@@ -839,7 +839,7 @@ async function twoHalves() {
   await show({ level: 'change', from: null });
   await toGutter();
   const linkCounts = await wide.evaluate(() => ({
-    counts: [...document.querySelectorAll('.half.left text.ecount')].map((text) => text.textContent), checked: [...document.querySelectorAll('.sec .sh .dfact')].map((el) => el.textContent),
+    counts: [...document.querySelectorAll('.half.left text.ecount')].map((text) => text.textContent), checked: [...document.querySelectorAll('.sec .sh .dfact:not([data-risk])')].map((el) => el.textContent),
     colours: [...new Set([...document.querySelectorAll('.half.left .edgePaths path:not(.hit)')].map((path) => getComputedStyle(path).stroke))],
   }));
   check('each link of the example has its code: a link with a diff has its counts at the middle of its line, in green; no link is coloured by the change; beside the title "not checked yet"',
@@ -917,7 +917,7 @@ async function twoHalves() {
   await show({ level: 'change', from: null });
   await toGutter();
   const pointed = await wide.evaluate(() => ({
-    checked: [...document.querySelectorAll('.sec .sh .dfact')].map((el) => el.textContent), ring: document.querySelectorAll('.half.left .opt').length,
+    checked: [...document.querySelectorAll('.sec .sh .dfact:not([data-risk])')].map((el) => el.textContent), ring: document.querySelectorAll('.half.left .opt').length,
   }));
   pointed.side = await pointNamed('Arrow');
   await pointAtLabel('offer_returned_copies');

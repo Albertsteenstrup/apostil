@@ -442,7 +442,7 @@ try {
   await two.waitForSelector('.mc .nt', { timeout: 15000 });
   const plainFile = await two.evaluate(() => ({ looked: document.querySelectorAll('#view [class*="lk-"], .mg').length, map: !!document.querySelector('.cmap'), head: document.querySelector('.mc .fn')?.textContent }));
   check('with no look the page of a change and the file tab are drawn plain: no colour, icon or group of a look, every file in the list, the views in their order, the counts and the map',
-    plain.looked === 0 && /^Adds holds for books that are out48 files \+[\d,]+ −[\d,]+(checked|not checked yet)$/.test(plain.row) && plain.order === 'conversation,diagram,diffs,map' && plain.words === 0
+    plain.looked === 0 && /^Adds holds for books that are out48 files \+[\d,]+ −[\d,]+(checked|not checked yet)· high risk$/.test(plain.row) && plain.order === 'conversation,diagram,diffs,map' && plain.words === 0
       && plain.rows >= 30 && plainFile.looked === 0 && plainFile.map && plainFile.head === 'offer_returned_copies · 3 tests', JSON.stringify({ plain, plainFile }));
   await two.close();
 

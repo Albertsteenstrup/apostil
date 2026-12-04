@@ -19,7 +19,7 @@ import { githubRepoOf, type PullRequestView } from './read-pull-request';
 import { changeWhere, diffBaseOf, newerCommits, savedWords, type SavedAt } from './change-rows';
 import { repoDiagramOf, type RepoDiagram } from './repo-diagram';
 import { downsOf, touches, type RepoMap } from './repo-map';
-import type { CheckResult, OpenPoint, Remark, RemarkTo, Store } from './store';
+import type { CheckResult, OpenPoint, Remark, RemarkTo, Risk, Store } from './store';
 import { changeMermaid, drillUpStyle, mapMermaid, nodePathDiffs, partMermaid, type NodePathDiff } from './change-diagram';
 import { lookData, standingMarks, type LookData, type MarkHere } from './look-data';
 
@@ -124,6 +124,7 @@ export interface PageData {
   parts: PagePart[];
   links: PageLink[]; // each link with its code
   linksChecked: boolean; // a second agent read every link against its code for this save
+  risk?: Risk; // the risk to merge that a second agent read for this save
   // "draw" is the Mermaid text that the page renders; "difference" the parts that a change adds and removes; "graph" its nodes and arrows, for comments on them.
   // A diagram of a part: "change" is what the change did to it, and "plain" the text without the removed things, for when "draw" does not draw.
   diagrams: PageDiagram[];
@@ -229,7 +230,7 @@ export function pageData(store: Store, changeId: number, openFolder: string, app
   return buildPage({
     changeId, folder, branch: change.branch, base, newer: newer ? { commit: change.head, at: change.savedAt, newer } : undefined, file: change.file, checks, outOfDate, saved,
     openPoints: store.openPoints(changeId), remarks: remarksForPage(store.remarks(changeId)),
-    agent: change.agent, listening: isListening(store, change.agent), apps, map: mapOfFolder(store, folder), checked: change.checked ?? [],
+    agent: change.agent, listening: isListening(store, change.agent), apps, map: mapOfFolder(store, folder), checked: change.checked ?? [], risk: change.risk,
     sendTo: sendToOf(store, change.repoId, change.folder, apps, models, change.agent),
   });
 }
@@ -257,6 +258,7 @@ interface PageInput {
   map?: RepoMap; // the stored map of the repo: the diagrams that the diagrams of the change draw on
   checked: string[]; // the diagrams that a second agent read for this save, and "links:<part id>" for the links that leave a part
   sendTo?: SendTo;
+  risk?: Risk;
 }
 
 /** What partDiagram reads from Git: the lines of a file that the change added and removed, the lines of a file now, and two facts of the diagram. */
@@ -396,7 +398,7 @@ function buildPage(input: PageInput): PageData {
   const mapDiagrams = buildMapDiffDiagrams(input.map, files);
   return {
     changeId: input.changeId, repo: repoName(folder), folder, branch: input.branch, base: input.base, baseBranch: baseBranchOf(folder, input.branch, input.base),
-    title: file.title, reason: file.reason, outOfDate: input.outOfDate, checks, files, parts, links, linksChecked: linksChecked(file.links, input.checked), diagrams,
+    title: file.title, reason: file.reason, outOfDate: input.outOfDate, checks, files, parts, links, linksChecked: linksChecked(file.links, input.checked), diagrams, ...(input.risk ? { risk: input.risk } : {}),
     ...(mapDiagrams.length ? { mapDiagrams } : {}),
     changeDiagram: changeMermaid(diagramInput),
     notes, functionTests, openPoints, remarks: input.remarks,
