@@ -146,7 +146,7 @@ function run(store: Store, command: string, [argument = '', ...more]: string[], 
     const find = 'find' in flags ? (flagText(flags.find) ?? '') : undefined;
     return runMapCommand(store, command, argument, folder, {
       full: flags.full === true, all: flags.all === true, set: flagText(flags.set), group: flagText(flags.group), check: flags.check === true, find, fit: flags.fit === true,
-      text: flags.text === true, limit: 'limit' in flags ? (flagText(flags.limit) ?? '') : undefined, more,
+      text: flags.text === true, limit: 'limit' in flags ? (flagText(flags.limit) ?? '') : undefined, more, to: flagText(flags.to), off: flags.off === true,
     });
   }
   // --base <commit>: on a main branch, the change is every commit after that one. The save stores it, so later commands need it no more.
@@ -389,13 +389,13 @@ export async function main(args: string[]): Promise<void> {
   const flags: Record<string, string | true> = {};
   const rest: string[] = [];
   for (let index = 0; index < words.length; index++) {
-    if (['--folder', '--path', '--part', '--base', '--agent', '--session', '--session-name', '--account', '--timeout', '--set', '--group', '--find', '--site', '--limit'].includes(words[index])) flags[words[index].slice(2)] = words[++index];
+    if (['--folder', '--path', '--part', '--base', '--agent', '--session', '--session-name', '--account', '--timeout', '--set', '--group', '--find', '--site', '--limit', '--to'].includes(words[index])) flags[words[index].slice(2)] = words[++index];
     else if (words[index] === '--mark-sent') flags['mark-sent'] = true;
     else if (words[index] === '--wait') flags.wait = true;
     else if (words[index] === '--full') flags.full = true;
     else if (words[index] === '--all') flags.all = true;
     else if (words[index] === '--check') flags.check = true;
-    else if (words[index] === '--fit' || words[index] === '--other-site' || words[index] === '--text') flags[words[index].slice(2)] = true;
+    else if (['--fit', '--other-site', '--text', '--off'].includes(words[index])) flags[words[index].slice(2)] = true;
     else if (words[index] === '--all-repos') flags['all-repos'] = true;
     else if (words[index] === '--remove' || words[index] === '--removed' || words[index] === '--no-open') flags[words[index].slice(2)] = true;
     else rest.push(words[index]);

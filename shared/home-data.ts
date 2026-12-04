@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import type { Diagram } from './change-file';
 import { changeWhere } from './change-rows';
 import { thingsOf } from './diagram-code';
-import { diagramGraph, type DiagramGraph } from './diagram-graph';
+import { diagramGraph, escapeLabel, type DiagramGraph } from './diagram-graph';
 import { schemaDrawing, type SchemaDrawing } from './schema';
 import { sessionName } from './agents';
 import { changedFiles, commitExists, repoFiles, repoIdOrNone, tryGit, type ChangedFile } from './git';
@@ -16,7 +16,7 @@ import { keptImportWords, looseBoxes, withBoxes } from './node-uses';
 import { areaWork, hasChart, mapRunLine, type MapRunLine } from './map-run';
 import type { MapRunChart } from './map-run-chart';
 import { teamOf, type Team } from './models';
-import { diagramsOf, downsOf, mainDiagramOf, touches, type DiagramOfPath } from './repo-map';
+import { covers, diagramsOf, downsOf, mainDiagramOf, TOP_MAP, touches, type DiagramOfPath, type Down, type Pin } from './repo-map';
 import { allProcessDrawings, placeDiagramId, placeDrawing, processDiagramId, processesStartingIn, type LineOf, type ProcessDiagram, type ProcessNode, type Span } from './process-diagrams';
 import { lookData, type LookData } from './look-data';
 import type { Remark, StoredChange, Store } from './store';
@@ -57,6 +57,7 @@ export interface HomeNode {
   callers?: ProcessNode['callers']; // a box that three or more boxes call: who calls it, and where
   tag?: TagPart[]; // a node of a written diagram: its folders and files in a few words, which stand under its lower-left corner
   unmapped?: true; // a node of a written diagram with no diagram of its own: it goes down to the processes that start in its paths
+  pinned?: Pin; // a box pinned to this diagram: its window has "Unpin"
 }
 
 /** A piece of the tag of a node: a name, or "+2" for the rest, with the paths that a click on it shows; a piece with no paths is a separator. */
@@ -209,20 +210,23 @@ export function homeData(store: Store, folder: string, apps: string[] = [], addr
   const { diagrams } = stored.map;
   const words = () => keptImportWords(folder, stored.savedAt, files); // read only when some diagram has a loose node
   const downs = downsOf(diagrams);
-  const homeDiagrams: HomeDiagram[] = diagrams.map((diagram) => {
+  const downOfPin = (pin: Pin): Down => diagrams.flatMap((one) => Object.entries(one.nodePaths ?? {}).filter(([, paths]) => paths.join() === pin.paths.join()).map(([node]) => downs(one.id, node))).find((found) => found.down.length) ?? { down: [], small: [] };
+  const homeDiagrams: HomeDiagram[] = diagrams.map((written) => {
+    const pins = pinnedBoxes(written, stored.map.pins ?? [], (path) => count(path) > 0);
+    const diagram = { ...written, mermaid: [written.mermaid, ...pins.lines].join('\n'), nodePaths: { ...written.nodePaths, ...pins.nodePaths } };
     const tags = diagram.kind === 'schema' ? {} : nodeTags(diagram.nodePaths ?? {}); // the page draws the tables of a schema itself
     return {
       // The loose nodes stand in quiet boxes with a heading (shared/node-uses.ts); the graph stays that of the written text.
-      id: diagram.id, kind: diagram.kind, title: diagram.title, parent: diagram.parent, mermaid: withBoxes(diagram.mermaid, looseBoxes(stored.map, diagram, words)), graph: diagramGraph(diagram), ...schemaOf(diagram),
+      id: diagram.id, kind: diagram.kind, title: diagram.title, parent: diagram.parent, mermaid: withBoxes(diagram.mermaid, looseBoxes(stored.map, written, words)), graph: diagramGraph(diagram), ...schemaOf(diagram),
       nodes: Object.fromEntries(Object.entries(diagram.nodePaths ?? {}).map(([node, paths]) => {
         const under = files.filter((file) => paths.some((path) => touches(path, file)));
-        const { down, small } = downs(diagram.id, node);
+        const { down, small } = pins.pinned[node] ? downOfPin(pins.pinned[node]) : downs(diagram.id, node);
         return [node, {
           paths: paths.map((path) => ({ path, files: count(path) })), files: under.length,
           // Each change that touches the node, with only the files of the node that it changes.
           changes: changes.map((change) => ({ ...change, files: change.files.filter((file) => paths.some((path) => touches(path, file.path))) })).filter((change) => change.files.length),
           down: down[0], ...(down.length > 1 ? { downs: down } : {}), ...(small.length ? { small: small.length } : {}),
-          graphs: paths.find((path) => path.endsWith('/')) ?? paths[0], ...(tags[node] ? { tag: tags[node] } : {}),
+          graphs: paths.find((path) => path.endsWith('/')) ?? paths[0], ...(tags[node] ? { tag: tags[node] } : {}), ...(pins.pinned[node] ? { pinned: pins.pinned[node] } : {}),
         }];
       })),
     };
@@ -245,6 +249,18 @@ export function homeData(store: Store, folder: string, apps: string[] = [], addr
   homeDiagrams.push(...drawn.map((one) => ({ ...processHomeDiagram(one), ...(unmapped.has(one.id) ? { unmapped: unmapped.get(one.id) } : {}) })));
   const top = diagrams.find((diagram) => !diagram.parent) ?? diagrams[0];
   return { ...base, map: { top: top.id, diagrams: homeDiagrams, written: writtenLine(folder, stored.commit), files: files.length }, look: lookData(store, id, folder, address) };
+}
+
+/** The boxes pinned to a flow diagram, with their paths that still exist: a node each, and a dotted arrow from the node whose paths hold its paths. */
+function pinnedBoxes(diagram: Diagram, pins: Pin[], exists: (path: string) => boolean): { lines: string[]; nodePaths: Record<string, string[]>; pinned: Record<string, Pin> } {
+  const on = diagram.parent ? diagram.id : TOP_MAP;
+  const boxes = pins.filter((pin) => diagram.kind === 'flow' && pin.on === on).map((pin, at) => ({ id: `pinned_${at + 1}`, pin, paths: pin.paths.filter(exists) })).filter((box) => box.paths.length);
+  const holder = (paths: string[]): string[] => Object.entries(diagram.nodePaths ?? {}).filter(([, own]) => paths.every((path) => own.some((entry) => covers(entry, path)))).map(([node]) => node).slice(0, 1);
+  return {
+    lines: boxes.flatMap(({ id, pin, paths }) => [`  ${id}["${escapeLabel(pin.title)}"]`, ...holder(paths).map((node) => `  ${node} -.-> ${id}`), `  class ${id} pinned`]),
+    nodePaths: Object.fromEntries(boxes.map((box) => [box.id, box.paths])),
+    pinned: Object.fromEntries(boxes.map((box) => [box.id, box.pin])),
+  };
 }
 
 const mapValues = <A, B>(record: Record<string, A>, change: (value: A) => B): Record<string, B> => Object.fromEntries(Object.entries(record).map(([key, value]) => [key, change(value)]));

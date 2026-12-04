@@ -8,6 +8,7 @@ import type { Target } from '../shared/look';
 import { shownTime, type ShownTime } from '../shared/map-estimate';
 import { cancelledRun, goOnRun, homeRun, mapRunState, runTimeLeft, STALLED_MS, withEnd, withLastLine, withProblem, withSession, type MapRun, type RunTime } from '../shared/map-run';
 import { homePlan, mapWorkLeft } from '../store/map-run';
+import { pinBox, type PinAsk } from '../store/save';
 import { lastLineOf, lastProblemOf, mapRunChart, mapRunFiles, type MapRunChart } from '../shared/map-run-chart';
 import { teamFrom, type Team } from '../shared/models';
 import type { Store } from '../shared/store';
@@ -41,6 +42,7 @@ type Message =
   | { type: 'openMapSession' } // "Open the session" on the line of the map run
   | { type: 'continueMap' } // "Continue" on the line of a map run that stopped
   | { type: 'cancelMap' } // "Cancel" on the line of a map run that stopped
+  | ({ type: 'pin' } & PinAsk) // "Pin to …" or "Unpin" in the window of a node
   | { type: 'openMapChart' } // "Run chart" on the line of a run that stopped, or "Map run" in the head of Home after a run ended
   | { type: 'pointer'; on: boolean }
   | { type: 'openLink'; url: string }
@@ -569,6 +571,12 @@ export class HomePages {
       case 'cancelMap': {
         const repo = repoIdOrNone(this.openFolder());
         if (repo) this.store.changeMapRun(repo, (run) => cancelledRun(run, new Date().toISOString()));
+        this.reload();
+        break;
+      }
+      case 'pin': {
+        const pinned = pinBox(this.store, this.openFolder(), message);
+        if (!pinned.saved) void vscode.window.showWarningMessage(pinned.problems[0]);
         this.reload();
         break;
       }

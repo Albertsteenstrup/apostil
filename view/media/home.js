@@ -190,6 +190,15 @@ function noteWindow(node, thing) {
   };
 }
 
+/** The actions of a node in its window: "Unpin" on a pinned box, else "Pin to <title>" for each diagram above its own, up to the top map. */
+function pinActions(diagram, key, node) {
+  const act = (words, tip, message) => `<a data-pin="${esc(JSON.stringify(message))}" title="${esc(tip)}">${esc(words)}</a>`;
+  if (node.pinned) return act('Unpin', node.pinned.from ? `Pinned from ${node.pinned.from}` : '', { path: node.pinned.paths[0], to: diagram.id, off: true });
+  const above = [];
+  for (let up = diagramOf(diagram.parent); up && !above.includes(up); up = diagramOf(up.parent)) above.push(up);
+  return above.map((one) => act(`Pin to ${one.parent ? tabName(one.title) : 'Home'}`, `Shows this box on ${one.title} too`, { diagram: diagram.id, node: key, to: one.id })).join('');
+}
+
 // ----- the marks and the look on Home -----
 
 /** Opens a file of the repo at a line, as a step of a process does. */
@@ -501,7 +510,7 @@ async function drawHome() {
       const content = node.note ? noteWindow(node, thing) : nodeWindow(g, node, thing);
       const carded = overview && leading.includes(g) && !node.note && !Marks.hasWindow(thing?.slots) && !hiddenMarks(thing).length;
       if (carded) Marks.inputWindow(g, thing?.slots ?? {}, Marks.nameOf(g));
-      else Hover.attach(g, async () => ({ ...(await content()), ...(open ? { open } : {}) }));
+      else Hover.attach(g, async () => ({ ...(await content()), actions: pinActions(diagram, nodeKey(g), node), ...(open ? { open } : {}) }));
       focusClicks(g, { stage: view, graph: joined, slots: thing?.slots, into: open, diagram: diagram.id }); // before the click of the node (Marks.bind)
       if (Marks.bind(g, thing?.slots ?? {}, open, Marks.nameOf(g))) g.classList.add('go');
       opens.set(g, open);
@@ -767,6 +776,8 @@ document.addEventListener('click', (event) => {
     const side = event.metaKey || event.ctrlKey;
     return tell({ type: 'openFile', path: file.dataset.open, ...(file.dataset.line ? { line: Number(file.dataset.line) } : {}), ...(side ? { beside: true } : {}) });
   }
+  const pin = target.closest('[data-pin]');
+  if (pin) { Hover.hide(); return tell({ type: 'pin', ...JSON.parse(pin.dataset.pin) }); }
   const change = target.closest('[data-change-id]');
   if (change) return walkTo({ tab: 'change', change: Number(change.dataset.changeId), go: { level: 'change' }, name: change.dataset.title });
 });

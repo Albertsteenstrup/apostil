@@ -1,8 +1,9 @@
 // The save: checks a draft change file against Git and stores it for the current branch.
 
+import { basename } from 'node:path';
 import { mergeAgent, type AgentSession } from '../shared/agents';
 import { shapeProblems, type ChangeFile, type Diagram, type Note } from '../shared/change-file';
-import { cellsIn, checkChangeFile, fileChange, inNoThingHints, rangesText } from '../shared/checks';
+import { cellsIn, checkChangeFile, fileChange, inNoThingHints, pathProblem, rangesText } from '../shared/checks';
 import { mapDrawing } from '../shared/comment-lines';
 import { definitionsOf, gapsIn, type Gap, type Skip } from '../shared/definitions';
 import { missingCode, missingLinkCode } from '../shared/diagram-code';
@@ -12,7 +13,7 @@ import { rawLineProblems } from '../shared/notebook';
 import { noteCodeOf } from '../shared/notes-beside-code';
 import { sameDiagramText } from '../shared/repo-diagram';
 import { diagramGraph } from '../shared/diagram-graph';
-import { boxOf, checkMap, downsOf, fileNotesProblems, fileNotesStyle, isSmall, mapAsChange, mapNoteProblems, mapProblems, textWording, type MapCheck, type RepoMap } from '../shared/repo-map';
+import { boxOf, checkMap, downsOf, fileNotesProblems, fileNotesStyle, isSmall, mapAsChange, mapNoteProblems, mapProblems, textWording, TOP_MAP, type MapCheck, type Pin, type RepoMap } from '../shared/repo-map';
 import type { CheckResult, Store } from '../shared/store';
 import { freshNotes, isFileNoteKey, notesWithCode, sortedNotes, withFileNotes, withNoteCode } from './note-code';
 import { mapProcessProblems } from './processes-save';
@@ -124,7 +125,7 @@ export function checkMapDraft(folder: string, draft: unknown, around?: Diagram, 
 
 /**
  * Checks a map and stores it as the map of the repo, with the text of the lines of its notes. It takes the place of the old map and the notes of its diagrams.
- * The notes of files stay (and the files that have none), unless the draft holds its own. Nothing is stored when the shape or a note is wrong.
+ * The notes of files stay (and the files that have none), unless the draft holds its own; the pins stay. Nothing is stored when the shape or a note is wrong.
  */
 export function saveMapDraft(store: Store, folder: string, draft: unknown): SaveMapResult {
   const result = checkMapDraft(folder, draft);
@@ -143,11 +144,12 @@ export function saveMapDraft(store: Store, folder: string, draft: unknown): Save
     if (problems.length) return undefined;
     // The marks stay too, with the files that their writers read: the writers of marks save them, not the map.
     const marked: Partial<RepoMap> = map.marks !== undefined ? map : stored ?? {};
-    const { fileNotes: _notes, noNotes: _none, skips: _skips, processes: _processes, handoffs: _handoffs, notInProcess: _aside, marks: _marks, markedFiles: _read, iconRefused: _refused, ...rest } = map;
+    const { fileNotes: _notes, noNotes: _none, skips: _skips, processes: _processes, handoffs: _handoffs, notInProcess: _aside, marks: _marks, markedFiles: _read, iconRefused: _refused, pins: _pins, ...rest } = map;
     const full: RepoMap = {
       ...rest, ...(fileNotes?.length ? { fileNotes } : {}), ...(noNotes ? { noNotes } : {}), ...(skips ? { skips } : {}),
       ...(flow.processes ? { processes: flow.processes } : {}), ...(flow.handoffs ? { handoffs: flow.handoffs } : {}), ...(flow.notInProcess ? { notInProcess: flow.notInProcess } : {}),
       ...(marked.marks ? { marks: marked.marks } : {}), ...(marked.markedFiles ? { markedFiles: marked.markedFiles } : {}), ...(marked.iconRefused ? { iconRefused: marked.iconRefused } : {}),
+      ...(stored?.pins ? { pins: stored.pins } : {}),
     };
     return withNoteCode(full, { ...noteCodeOf(folder, mapAsChange(map.diagrams, own ? map.fileNotes : [])), ...kept });
   });
@@ -199,6 +201,40 @@ export function addDiagramToMap(store: Store, folder: string, diagram: unknown):
   return result;
 }
 
+/** What `apostil pin`, the helper and Home ask: a node of a diagram or a path, the diagram to pin it to (the top map by default), and `off` to unpin. */
+export interface PinAsk {
+  diagram?: string;
+  node?: string;
+  path?: string;
+  to?: string;
+  off?: boolean;
+}
+
+type PinResult = { saved: boolean; problems: string[]; pins?: Pin[] };
+
+/** Pins a box to a level of the map, in place of a pin there that shares a path with it; with `off`, takes those pins off, also of a diagram that is gone. Gives the pins after it. */
+export function pinBox(store: Store, folder: string, ask: PinAsk): PinResult {
+  let result: PinResult = { saved: false, problems: [] };
+  store.updateMap(repoId(folder), headCommit(folder), (stored) => {
+    const fail = (problem: string): undefined => { result = { saved: false, problems: [problem] }; return undefined; };
+    if (!stored) return fail('This repo has no saved map. Save one with apostil save-map.');
+    const target = stored.diagrams.find((one) => (ask.to === undefined ? !one.parent : one.id === ask.to));
+    const source = stored.diagrams.find((one) => one.id === ask.diagram);
+    const paths = ask.diagram === undefined ? (ask.path ? [ask.path] : undefined) : source?.nodePaths?.[ask.node ?? ''];
+    if (!target && !ask.off) return fail(`The map has no diagram "${ask.to}". apostil diagrams lists them.`);
+    if (!paths?.length) return fail(ask.diagram === undefined ? 'Name a diagram and its node, or a path.' : `The map has no diagram "${ask.diagram}" with a node "${ask.node}" that has paths.`);
+    if (source && target === source) return fail(`The node "${ask.node}" is on the diagram "${source.id}" already. Pin it to a diagram above it.`);
+    const missing = ask.off ? undefined : paths.map((path) => pathProblem(folder, path)).find(Boolean);
+    if (missing) return fail(missing);
+    const on = target && !target.parent ? TOP_MAP : ask.to ?? TOP_MAP;
+    const title = source ? diagramGraph(source).nodes[ask.node!] ?? ask.node! : basename(paths[0]);
+    const pins = [...(stored.pins ?? []).filter((pin) => pin.on !== on || !pin.paths.some((path) => paths.includes(path))), ...(ask.off ? [] : [{ title, paths, on, ...(source ? { from: source.title } : {}) }])];
+    const { pins: _old, ...rest } = stored;
+    result = { saved: true, problems: [], pins };
+    return { ...rest, ...(pins.length ? { pins } : {}) };
+  });
+  return result;
+}
 
 // ----- the notes of files -----
 
