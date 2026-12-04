@@ -37,8 +37,9 @@ const Remarks = (() => {
     swallow = false;
     const inside = (el) => el?.contains(event.target);
     if (list && !inside(list.el) && !event.target.closest?.('[data-comments]')) closeList();
-    // The open menu of where it goes closes on a click outside it; a click outside the card then does nothing else.
-    if (card?.menu && !event.target.closest?.('.pmenu, [data-pick]')) {
+    // The open menu of where it goes closes on a click outside it; a click outside the card then does nothing else. The control of the run closes it
+    // itself when it opens (onOpen), so the control is not drawn again under the click.
+    if (card?.menu && !event.target.closest?.('.pmenu, [data-pick], [data-rpick]')) {
       card.menu = false;
       redrawPicker();
       if (!inside(card.el)) { event.preventDefault(); swallow = true; return; }
@@ -897,7 +898,11 @@ const Remarks = (() => {
       + `<p class="cbline"${github ? '' : ' hidden'}>${esc(github)}</p>`;
     if (!card.el) {
       card.el = html('<div class="cbox card"></div>');
+      card.el.addEventListener('pointerdown', resizeCard);
       card.el.addEventListener('pointerdown', dragCard);
+      card.el.addEventListener('pointermove', edgeCursor);
+      card.el.addEventListener('dblclick', toggleCardSize);
+      sizeCard(cardSize);
       card.el.addEventListener('wheel', wheelOnCard, { passive: false });
       document.body.append(card.el);
     }
@@ -990,12 +995,11 @@ const Remarks = (() => {
   }
   /** The head of the card is its handle: a drag there moves the card to a new spot on the page; its tools keep their clicks. */
   function dragCard(event) {
-    if (event.button !== 0 || !event.target.closest('.ch') || event.target.closest('.tools, a')) return;
+    if (event.button !== 0 || card.el.classList.contains('resizing') || !event.target.closest('.ch') || event.target.closest('.tools, a')) return;
     const own = card;
     const box = own.el.getBoundingClientRect();
     const from = { x: event.clientX - box.left, y: event.clientY - box.top };
-    own.el.classList.add('dragging');
-    event.preventDefault(); // no text selection while it moves
+    own.el.classList.add('dragging'); // the head takes no text selection (look.css); no preventDefault, which would stop the mousedown that closes open menus
     const move = (step) => {
       own.spot = onPage(step.clientX - from.x, step.clientY - from.y, own.spot.box);
       if (card === own) placeCard();
@@ -1008,6 +1012,78 @@ const Remarks = (() => {
     addEventListener('pointermove', move);
     addEventListener('pointerup', stop);
   }
+  // ----- the size of the card, as of a window: a drag on an edge or a corner sets it, a double click on the head makes it big or small again -----
+
+  const EDGE = 6;
+  const SMALLEST = { width: 280, height: 180 };
+  /** The size that he gave the cards of this tab, else null: each new card opens at it. A null height leaves it to the threads. */
+  let cardSize = kept.cardSize ?? null;
+
+  /** The edges of the card under the pointer, as "n", "e", "s", "w" or a corner such as "se"; "" inside the card and on a menu, which can reach out of it. */
+  function edgesAt(event) {
+    if (event.target.closest('.pmenu')) return '';
+    const box = card.el.getBoundingClientRect();
+    const [x, y] = [event.clientX, event.clientY];
+    return (y - box.top < EDGE ? 'n' : box.bottom - y < EDGE ? 's' : '') + (x - box.left < EDGE ? 'w' : box.right - x < EDGE ? 'e' : '');
+  }
+
+  function edgeCursor(event) {
+    if (event.buttons) return;
+    const edges = edgesAt(event);
+    card.el.style.cursor = edges ? `${edges}-resize` : '';
+  }
+
+  /** Gives the card a size (null: the size of the look), keeps it for the next cards, and keeps the card inside the tab. */
+  function sizeCard(size) {
+    cardSize = size;
+    card.el.classList.toggle('sized', !!size);
+    card.el.style.width = size ? `${size.width}px` : '';
+    card.el.style.height = size?.height ? `${size.height}px` : '';
+    if (!card.spot) return;
+    placeCard();
+    const box = card.el.getBoundingClientRect();
+    card.spot = onPage(Math.max(8, Math.min(box.left, innerWidth - box.width - 8)), Math.max(8, Math.min(box.top, innerHeight - box.height - 8)), card.spot.box);
+    placeCard();
+  }
+
+  /** A drag on an edge or a corner: the opposite edges stay where they are. */
+  function resizeCard(event) {
+    const edges = event.button === 0 && edgesAt(event);
+    if (!edges) return;
+    const own = card;
+    const from = { x: event.clientX, y: event.clientY, box: own.el.getBoundingClientRect() };
+    own.el.classList.add('resizing'); // no text selection while it changes (look.css), and the head does not move the card; no preventDefault, which would keep open menus open
+    const move = (step) => {
+      if (card !== own) return;
+      const [dx, dy] = [step.clientX - from.x, step.clientY - from.y];
+      const width = Math.max(SMALLEST.width, Math.min(innerWidth - 16, from.box.width + (edges.includes('e') ? dx : edges.includes('w') ? -dx : 0)));
+      const high = /[ns]/.test(edges) || own.el.style.height; // a drag on a side edge leaves the height to the threads
+      const height = high ? Math.max(SMALLEST.height, Math.min(innerHeight - 16, from.box.height + (edges.includes('s') ? dy : edges.includes('n') ? -dy : 0))) : from.box.height;
+      const left = edges.includes('w') ? from.box.right - width : from.box.left;
+      const top = edges.includes('n') ? from.box.bottom - height : from.box.top;
+      own.spot = onPage(left, top, own.spot.box);
+      sizeCard({ width: Math.round(width), height: high ? Math.round(height) : null });
+    };
+    const stop = () => {
+      swallow = true; // the click after the drag, often outside the card, does nothing
+      own.el?.classList.remove('resizing');
+      removeEventListener('pointermove', move);
+      removeEventListener('pointerup', stop);
+      keep({ cardSize });
+    };
+    addEventListener('pointermove', move);
+    addEventListener('pointerup', stop);
+  }
+
+  /** A double click on the head: a small card becomes big, most of the tab; a big one goes back to the size of the look. */
+  function toggleCardSize(event) {
+    if (!event.target.closest('.ch') || event.target.closest('.tools, a')) return;
+    const big = { width: Math.min(760, innerWidth - 16), height: Math.round((innerHeight - 16) * 0.85) };
+    const isBig = cardSize?.height && cardSize.width >= big.width * 0.9 && cardSize.height >= big.height * 0.9;
+    sizeCard(isBig ? null : big);
+    keep({ cardSize });
+  }
+
   /**
    * The wheel over a card too long for the tab scrolls its threads, also at their ends, and never the page under it. Over a short card the page scrolls;
    * a menu and a sideways scroll (a wide code block) keep their own scroll.

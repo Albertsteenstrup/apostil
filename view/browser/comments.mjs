@@ -271,6 +271,24 @@ try {
   model.chosen = await runLine();
   await page.keyboard.press('Escape'); // Escape closes the menu, and the card stays
   model.afterEscape = { menu: await page.$$eval(`${theCard} .rmenu`, (all) => all.length), card: await page.$$eval(theCard, (all) => all.length) };
+  // A click elsewhere in the card closes an open menu, also on its head; a click on the picker opens its menu in place of the menu of the run.
+  const menusNow = () => page.$$eval(`${theCard} .pmenu`, (all) => all.map((menu) => (menu.classList.contains('rmenu') ? 'run' : 'pick')).join() || 'none');
+  model.elsewhere = {};
+  await choose('.prun [data-rp-open]');
+  const headAt = await box(`${theCard} .ch .where`);
+  await page.mouse.click(headAt.left + 5, (headAt.top + headAt.bottom) / 2);
+  model.elsewhere.runThenHead = await menusNow();
+  await choose('[data-pick="session"]');
+  const words = await box(`${theCard} .pick`); // the words "Send to": the menu of the session can stand over the head
+  await page.mouse.click(words.left + 10, (words.top + words.bottom) / 2);
+  model.elsewhere.pickThenWords = await menusNow();
+  await choose('.prun [data-rp-open]');
+  await choose('[data-pick="session"]');
+  model.elsewhere.runThenPick = await menusNow();
+  await choose('[data-pick="session"]'); // a second click on the picker closes it
+  await choose('.prun [data-rp-open]');
+  await page.click(boxField);
+  model.elsewhere.runThenBox = await menusNow();
   await page.click(boxField);
   await page.keyboard.type('Check the late fee.');
   await page.keyboard.press('Enter');
@@ -304,14 +322,50 @@ try {
   await page.evaluate(() => { App.page.remarks = []; App.render(); });
   await settle();
   const EFFORTS = ['Low', 'Medium', 'High', 'Extra high', 'Max'];
-  check('under the picker one quiet line says the model and the effort of the run, "Sonnet 5.5 · Medium" for a new Claude Code session with no setting (the lead of a map run); its menu lists the newest model of each family, the one in use ticked, then the efforts of that model; one click sets each and the menu stays open until Escape, which leaves the card; a choice of Opus 5.5 and Max sends both; a Codex session on Luna offers no Ultra, Sol offers it, and Luna again takes Max',
+  check('under the picker one quiet line says the model and the effort of the run, "Sonnet 5.5 · Medium" for a new Claude Code session with no setting (the lead of a map run); its menu lists the newest model of each family, the one in use ticked, then the efforts of that model; one click sets each and the menu stays open until Escape, which leaves the card, or a click elsewhere in the card, also on its head; a click on the picker opens its menu in place of the menu of the run; a choice of Opus 5.5 and Max sends both; a Codex session on Luna offers no Ultra, Sol offers it, and Luna again takes Max',
     model.fresh === 'Sonnet 5.5 · Medium'
       && JSON.stringify(model.menu) === JSON.stringify(['Model', 'Haiku 5.5', 'Sonnet 5.5 ✓', 'Opus 5.5', 'Fable 5.2', 'Effort', 'Low', 'Medium ✓', 'High', 'Extra', 'Max'])
       && model.open === 1 && model.chosen === 'Opus 5.5 · Max' && model.afterEscape.menu === 0 && model.afterEscape.card === 1
+      && JSON.stringify(model.elsewhere) === JSON.stringify({ runThenHead: 'none', pickThenWords: 'none', runThenPick: 'pick', runThenBox: 'none' })
       && JSON.stringify(model.sent) === JSON.stringify({ app: 'claude-code', kind: 'new', model: 'opus', effort: 'max' })
       && JSON.stringify(model.luna) === JSON.stringify(['Low', 'Medium', 'High ✓', ...EFFORTS.slice(3)]) && JSON.stringify(model.sol) === JSON.stringify(['Low', 'Medium', 'High ✓', ...EFFORTS.slice(3), 'Ultra'])
       && model.back === 'Luna 6 · Max',
     JSON.stringify(model));
+
+  // ----- the size of the card, as of a window -----
+  await keyOn(service);
+  const size = () => box(theCard).then((at) => `${Math.round(at.width)}x${Math.round(at.bottom - at.top)}`);
+  const drag = async (x, y, dx, dy) => { await page.mouse.move(x, y); await page.mouse.down(); await page.mouse.move(x + dx / 2, y + dy / 2); await page.mouse.move(x + dx, y + dy); await page.mouse.up(); };
+  const dblHead = async () => { const at = await box(`${theCard} .ch .where`); await page.mouse.dblclick(at.left + 5, (at.top + at.bottom) / 2); };
+  const sized = { start: await size() };
+  let at = await box(theCard);
+  await drag(at.right - 2, (at.top + at.bottom) / 2, 100, 0); // it ends outside the card, which stays open
+  sized.wider = await size();
+  at = await box(theCard);
+  const rightBefore = Math.round(at.right);
+  await drag(at.left + 2, at.bottom - 2, -40, 60);
+  at = await box(theCard);
+  sized.corner = { size: await size(), rightMoved: Math.round(at.right) - rightBefore };
+  await dblHead();
+  sized.big = await size();
+  await dblHead();
+  sized.back = await size();
+  at = await box(theCard);
+  await drag(at.right - 2, (at.top + at.bottom) / 2, 60, 0);
+  sized.before = await size();
+  await closeCard();
+  await keyOn(service);
+  sized.next = await size();
+  await dblHead();
+  await dblHead();
+  sized.reset = await size();
+  await closeCard();
+  const [w0, h0] = sized.start.split('x').map(Number);
+  const [wBig, hBig] = sized.big.split('x').map(Number);
+  check('a card takes its size as a window does: a drag on its right edge makes it wider and it stays open, a drag on its lower left corner wider and higher with its right edge where it was; a double click on its head makes it big, a second one gives back the size of the look; the next card opens at the size he gave',
+    sized.wider === `${w0 + 100}x${h0}` && sized.corner.size === `${w0 + 140}x${h0 + 60}` && sized.corner.rightMoved === 0
+      && wBig >= 700 && hBig > 600 && sized.back === sized.start && sized.next === sized.before && sized.before === `${w0 + 60}x${h0}` && sized.reset === sized.start,
+    JSON.stringify(sized));
 
   // VS Code passes the key press on late, after the click and the first words; it shows the page first, which takes the keyboard out of the field for
   // a moment. Every word typed after it must still go into the field.
