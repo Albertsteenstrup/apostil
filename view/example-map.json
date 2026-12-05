@@ -103,7 +103,8 @@
   { "file": "src/library/lending/requests.py", "lines": [98, 99], "title": "Refuse the same request twice", "text": "Refuses a second open request of the member for the same title." },
   { "file": "src/library/lending/requests.py", "lines": [101, 104], "title": "Insert the request row", "text": "Inserts the open request with its time and where it came from." },
   { "file": "src/library/lending/requests.py", "lines": [106, 106], "title": "Give back the new request", "text": "Returns the new request as the member page shows it." },
-  { "file": "src/library/lending/notices.py", "lines": [60, 67], "title": "Send the answer to a member", "text": "Writes the mail for a bought, borrowed or declined book and sends it." }
+  { "file": "src/library/lending/notices.py", "lines": [60, 67], "title": "Send the answer to a member", "text": "Writes the mail for a bought, borrowed or declined book and sends it." },
+  { "file": "src/library/lending/notices.py", "lines": [56, 58], "title": "Send the end of a pause", "text": "Writes the mail that the hold waits in the line again and sends it." }
  ],
  "processes": [
   {

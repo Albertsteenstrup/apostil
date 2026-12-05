@@ -1322,13 +1322,62 @@ async function fiveBehaviours() {
   await wide.close();
 }
 
+/** The notes of the map beside notices.py on "Diffs": of the branch with no description (branchPage), and of its change with a description. */
+async function branchMapNotes() {
+  const notices = 'src/library/lending/notices.py';
+  const opened = async (branch) => {
+    const view = await newPage({ viewport: { width: 1600, height: 900 } });
+    listen(view);
+    await view.goto(`file://${pageFile}`);
+    await view.waitForFunction(() => (window.apostilRendered ?? 0) >= 1, null, { timeout: 15000 });
+    await view.evaluate(async ({ file, branch }) => {
+      if (branch) { // as the extension answers on the page of the branch: its notes beside each file
+        for (const [path, notes] of Object.entries(APOSTIL_EXAMPLE.branch.notes)) APOSTIL_EXAMPLE.answers[`code:${path}`] = { ...APOSTIL_EXAMPLE.answers[`code:${path}`], notes };
+        App.page = APOSTIL_EXAMPLE.branch.page;
+      }
+      App.showDiffs(); await App.drawing; await App.diffs.toPath(file);
+    }, { file: notices, branch });
+    await calm(view);
+    return view;
+  };
+  // Each card of the file: its title, its colour, the words under its text, and the rows that it lights (- removed, + added, then the number).
+  const cards = (view) => view.evaluate(() => [...document.querySelectorAll('#view .cv .mc')].map((card) => {
+    card.dispatchEvent(new MouseEvent('mouseenter'));
+    const lit = [...document.querySelectorAll('#view .cv .code .l.lit')].map((row) => `${row.classList.contains('del') ? '-' : row.classList.contains('add') ? '+' : ''}${row.querySelector('.n').textContent}`);
+    card.dispatchEvent(new MouseEvent('mouseleave'));
+    return { title: card.querySelector('.nt').textContent, tone: ['add', 'del'].filter((name) => card.classList.contains(name)).join(), words: card.querySelector('.from')?.textContent ?? '', lit };
+  }));
+  const branch = await opened(true);
+  const onBranch = await cards(branch);
+  await takePicture(branch, '78-the-notes-of-the-map-beside-the-diff-of-a-branch.png');
+  const card = (title) => onBranch.find((one) => one.title === title);
+  const [red, green, plain] = [card('Send that a reserved book is back'), card('Send the end of a pause'), card('Send the answer to a member')];
+  check('on "Diffs" of a branch with no description, the notes of the map stand beside the diff in the colour of their code, with no words: red beside the lines that the branch removed, green beside added lines, plain beside lines that it left alone',
+    onBranch.length === 3 && red?.tone === 'del' && red.lit.filter((row) => row.startsWith('-')).join() === '-47,-50,-51' && green?.tone === 'add' && green.lit.join() === '+56,+57,+58'
+      && plain?.tone === '' && plain.lit.join() === '60,61,62,63,64,65,66,67' && onBranch.every((one) => !one.words), JSON.stringify(onBranch));
+  await branch.close();
+  // The change with a description stays as it was: its list of diffs beside the diagram shows only its own notes, and "Diffs" still says what became of a note.
+  const described = await opened(false);
+  const onChange = await cards(described);
+  const inList = await described.evaluate(async (file) => {
+    App.go({ view: 'diagram', level: 'change' }); await App.drawing;
+    if (Split.hidden('code')) { Split.setHidden('code', false); await App.drawing; }
+    await Split.list.reveal({ file });
+    const section = document.querySelector(`.dfile[data-file="${file}"]`);
+    return { open: !!section?.querySelector('.l'), notes: section?.querySelectorAll('.mc, .mk').length };
+  }, notices);
+  check('the change with a description stays as it was: the open diff of its list beside the diagram has none of these notes of the map, and on "Diffs" the note whose code the change altered still says what became of it',
+    inList.open && inList.notes === 0 && onChange.find((one) => one.tone === 'del')?.words === 'Its code changed: rewrite this note', JSON.stringify({ inList, onChange }));
+  await described.close();
+}
+
 // The two halves take the longest; the notes, the narrow tab and the graph that follows run beside them, one after the other, each on a page of its own.
 const flow = async (name, run) => {
   try { await run(); } catch (error) { check(`the checks of ${name} ran to the end`, false, error.message.split('\n').slice(0, 14).join(' / ')); }
 };
 await Promise.all([
   flow('the two halves', twoHalves),
-  flow('five behaviours of the change page', fiveBehaviours),
+  flow('five behaviours of the change page', fiveBehaviours).then(() => flow('the notes of the map beside the diff of a branch', branchMapNotes)),
   flow('the notes', notes).then(() => flow('the narrow tab', narrowTab)).then(() => flow('the graph that follows', graph)),
 ]);
 await finish();
