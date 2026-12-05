@@ -7,7 +7,7 @@ import { addDiagramToMap, saveDraft, saveMapDraft } from '../store/save';
 import type { Note } from './change-file';
 import { fileText, git, repoId } from './git';
 import { findBlock, fromWords, notesInRepo, notesOfFile, type NoteSource } from './notes-beside-code';
-import { alteredNote, type PageNote } from './page-data';
+import { alteredNote, answer, branchPage, examplePage, notesBeside, type CodeAnswer, type PageData, type PageNote } from './page-data';
 import { Store } from './store';
 import { makeTestRepo, tempFolder, testChangeFile } from './test-repo';
 
@@ -184,4 +184,30 @@ test('a note whose code the change altered stands at its removed lines, and is r
   // Lines added among the lines of a note, and none removed: the note stands at its lines now, to rewrite.
   const grown = { lines: ['a', 'b', 'new', 'c'], changed: [[3, 3]] as [number, number][], removed: [] };
   assert.deepEqual(alteredNote([2, 3], grown, []), { lines: [2, 4], removed: false, fate: { kind: 'rewrite' } });
+});
+
+test('the page of a branch with no description: a note of the map stands at its lines now, or beside the lines that the branch removed with no words of its fate, also in a deleted file; a described change keeps its fate words', () => {
+  const store = new Store(tempFolder('apostil-home-'));
+  const repo = makeTestRepo(); // the branch changes "return 1" to "return 2" and adds stop()
+  git(repo.folder, 'rm', '-q', 'README.md');
+  repo.commit('remove the readme');
+  // As the update keeps them: a note on new code, one on code that the branch removed, one on code that it left alone, and one on a deleted file.
+  const fileNotes: Note[] = [
+    { file: 'src/app.py', lines: [5, 6], title: 'Stop returns zero' },
+    { file: 'src/app.py', lines: [2, 2], title: 'Start returns one' },
+    { file: 'src/app.py', lines: [1, 1], title: 'Start the app' },
+    { file: 'README.md', lines: [1, 1], title: 'Name the repo' },
+  ];
+  const noteCode = { '@files/0': STOP, '@files/1': ['    return 1'], '@files/2': ['def start():'], '@files/3': ['# Test'] };
+  store.saveMap(repoId(repo.folder), repo.base, { format: 1, diagrams: [topMap], fileNotes, noteCode });
+  const notesOf = (page: PageData, path: string) => ((answer(page, `code:${path}`, (file, code) => notesBeside(store, page, file, code)) as CodeAnswer).notes ?? [])
+    .map((one) => [one.title, one.lines, !!one.removed, one.fate?.kind ?? '']);
+  const branch = branchPage(repo.folder, [], store);
+  assert.deepEqual(notesOf(branch, 'src/app.py'), [['Start the app', [1, 1], false, ''], ['Stop returns zero', [5, 6], false, ''], ['Start returns one', [2, 2], true, '']]);
+  assert.deepEqual(notesOf(branch, 'README.md'), [['Name the repo', [1, 1], true, '']]);
+  const described = examplePage(repo.folder, repo.base, testChangeFile(), []);
+  assert.deepEqual(notesOf(described, 'src/app.py').at(-1), ['Start returns one', [2, 2], true, 'replaced']);
+  assert.deepEqual(notesOf(described, 'README.md'), []);
+  store.close();
+  repo.remove();
 });

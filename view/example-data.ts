@@ -8,8 +8,7 @@ import { basename, join } from 'node:path';
 import type { AgentSession } from '../shared/agents';
 import type { ChangeFile } from '../shared/change-file';
 import { checkChangeFile } from '../shared/checks';
-import { baseOf, currentBranch, headCommit, repoId, tryGit } from '../shared/git';
-import type { RepoMap } from '../shared/repo-map';
+import { baseOf, currentBranch, fileText, headCommit, repoId, tryGit } from '../shared/git';
 import { Store } from '../shared/store';
 import { STATE_LOOKS, type PullRequest } from '../shared/pull-requests';
 import type { OpenPoint, Remark } from '../shared/store';
@@ -30,7 +29,9 @@ import { iconScript } from './state-icons';
 import { exampleEarlierChange, examplePullRequest, exampleMergedPullRequest, exampleReadyPullRequest } from './example-pull-request';
 import { saveMapDraft } from '../store/save';
 import type { BranchRow } from './branch-list';
-import { agentOf, allQuestions, answer, diffRanges, examplePage, lookOfPage, marksBeside, notesBeside, type SendTo } from '../shared/page-data';
+import { agentOf, allQuestions, answer, branchPage, diffRanges, examplePage, lookOfPage, marksBeside, notesBeside, type CodeAnswer, type SendTo } from '../shared/page-data';
+import { noteKey } from '../shared/notes-beside-code';
+import { FILE_NOTES_PART, type RepoMap } from '../shared/repo-map';
 
 const [folderArg, fileArg, pointsArg, mapArg] = process.argv.slice(2);
 // Made up: the catalogs of the agent apps and the last turns of two sessions, in a home of their own; the real home is never read here.
@@ -158,11 +159,21 @@ for (const name of put ? readdirSync(EXAMPLE_LOOK).filter((one) => /^look(-[a-z-
 const earlier = exampleEarlierChange(folder, base);
 if (earlier) store.saveChange(earlier);
 
+// Made up: a note of the map on code that the branch removed (the mail of a reserved book), kept as the update keeps it, with the text of its lines at the base.
+const notices = 'src/library/lending/notices.py';
+if (example && map) store.updateMap(repoId(folder), headCommit(folder), (stored) => {
+  const fileNotes = [...stored!.fileNotes!, { file: notices, lines: [47, 52] as [number, number], title: 'Send that a reserved book is back', text: 'Writes the mail for a reserved book that came back and sends it.' }];
+  return { ...stored!, fileNotes, noteCode: { ...stored!.noteCode, [noteKey(FILE_NOTES_PART, fileNotes.length - 1)]: fileText(folder, notices, base)!.split('\n').slice(46, 52) } };
+});
+
 // The look of the note cards: a look of the example with "?look=<name>", else the default look, which shows the logos of the services.
 const pageLook = pageLooks['1'] ?? lookOfPage(store, page, address);
 page.look = pageLook && asDefault(pageLook);
 const answers = Object.fromEntries(allQuestions(page).map((question) => [question, answer(page, question, (path, code) => notesBeside(store, page, path, code), (path) => marksBeside(store, page, path))]));
 Object.assign(answers, lookAnswers);
+// The same branch with no description (branchPage), and the notes beside each of its files, for the browser check.
+const branch = branchPage(folder, apps, store);
+const branchNotes = Object.fromEntries(branch.files.map((one) => [one.path, (answer(branch, `code:${one.path}`, (path, code) => notesBeside(store, branch, path, code)) as CodeAnswer).notes]).filter(([, notes]) => notes));
 
 // Made-up map runs, read from the store as Home reads them ("?run=<name>"): the run of Home, his own session in the desktop app (it opens there) and in a
 // terminal (it opens in a terminal that continues it), and a run that stopped. Each saved the overview, 3 areas and the notes of 40 files.
@@ -267,7 +278,7 @@ const iconLanguages = languagesOf([{ contributes: { languages: [{ id: 'python', 
 const icons = { home: iconsFor(iconTheme, homePaths(home.map), 'dark', iconLanguages, iconAddress), page: iconsFor(iconTheme, changePaths(page), 'dark', iconLanguages, iconAddress) };
 
 const target = join(__dirname, '../../view/media/example-data.js');
-writeFileSync(target, `// Written by view/example-data.ts. Not in Git.\n${iconScript(join(__dirname, '../../view/media'))}window.APOSTIL_EXAMPLE = ${JSON.stringify({ page, pageLooks, pagePulls, readyPull, answers, list, home, homeLooks, homeNoMap, graphs, lookPages, graphsLooks, mapRuns, charts, homeState, icons, askTeam: teamOf('claude-code', agentHome, true) })};\n`);
+writeFileSync(target, `// Written by view/example-data.ts. Not in Git.\n${iconScript(join(__dirname, '../../view/media'))}window.APOSTIL_EXAMPLE = ${JSON.stringify({ page, branch: { page: branch, notes: branchNotes }, pageLooks, pagePulls, readyPull, answers, list, home, homeLooks, homeNoMap, graphs, lookPages, graphsLooks, mapRuns, charts, homeState, icons, askTeam: teamOf('claude-code', agentHome, true) })};\n`);
 example?.remove();
 rmSync(agentHome, { recursive: true, force: true });
 console.log(`Wrote ${target}: ${page.files.length} files, ${page.parts.length} parts, ${Object.keys(answers).length} answers, ${rows.length} list rows, ${home.map?.diagrams.length ?? 0} map diagrams, ${Object.keys(graphs).length} graphs pages.`);

@@ -556,6 +556,7 @@ export const repoRemarksOnFiles = (remarks: Remark[]): Remark[] => {
 /**
  * The notes of other saved changes of the repo beside a file of a page, found by the text of their lines (shared/notes-beside-code.ts).
  * The notes of the change of the page are on the page already, so they are left out, as is a note of another change that the page has at the same lines.
+ * On the page of a branch with no description, a note of the map says nothing of what became of its code: its colour is its code (red beside removed lines).
  */
 export function notesBeside(store: Store, page: PageData, path: string, code: FileCode): PageNote[] {
   let found;
@@ -578,7 +579,9 @@ export function notesBeside(store: Store, page: PageData, path: string, code: Fi
   const kept = new Set(found.notes.map((here) => here.key));
   const old = others(before?.notes ?? []).filter((here) => !kept.has(here.key)).flatMap((here) => {
     const altered = alteredNote(here.lines, code, [...own, ...now]);
-    return altered ? [{ ...asNote(here, altered.lines), ...(altered.removed ? { removed: true } : {}), fate: altered.fate }] : [];
+    if (!altered) return [];
+    const fate = page.branchOnly && here.change.map ? {} : { fate: altered.fate };
+    return [{ ...asNote(here, altered.lines), ...(altered.removed ? { removed: true } : {}), ...fate }];
   });
   return [...now, ...old];
 }
@@ -756,8 +759,11 @@ export function answer(page: PageData, question: string, others?: OtherNotes, ma
   if (kind === 'code') {
     const code = codeOf(page, key);
     const beside = code.status !== 'removed' && !page.head;
-    const before = code.removed.length && code.status !== 'added' ? fileText(page.folder, key, page.base)?.replace(/\n$/, '').split('\n') : undefined;
-    const notes = others && beside ? others(key, { ...code, ...(before ? { before } : {}) }) : [];
+    // A file that a branch with no description deleted: the notes of its lines as they were stand beside them, as removed lines.
+    const deleted = code.status === 'removed' && page.branchOnly && !page.head;
+    const before = deleted ? code.lines : code.removed.length && code.status !== 'added' ? fileText(page.folder, key, page.base)?.replace(/\n$/, '').split('\n') : undefined;
+    const diff = deleted ? { lines: [], changed: [], removed: code.lines.map((text, at) => ({ at: 1, line: at + 1, text })) } : code;
+    const notes = others && (beside || deleted) ? others(key, { ...diff, ...(before ? { before } : {}) }) : [];
     const marks = marksOf && beside ? marksOf(key) : [];
     return { ...code, ...(notes.length ? { notes } : {}), ...(marks.length ? { marks } : {}) };
   }
