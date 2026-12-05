@@ -2,15 +2,17 @@
 // group of its own, whole. A longer file is cut into parts of about 400 lines, each a group of its own, so that several writers write it at the same time:
 // a cut stands only between two definitions, never inside a function. The writer of a part saves only its lines (`ranges` of add-notes).
 // The groups of each kind of writer are listed largest first: the longest work starts with the first writers, not at the end.
+// After a change of the code, the update lists the notes of the changed files whose code changed, and their new code (changedNotes).
 
 import { createHash } from 'node:crypto';
 import { definitionsOf } from './definitions';
-import { fileText, lineCount, repoFiles } from './git';
+import { addedLines } from './diff-lines';
+import { fileDiff, fileText, lineCount, repoFiles, tryGit } from './git';
 import { lineFor, lineWords, readScope, type ScopeLine } from './map-scope';
-import { mapSource, notesOfFile, type NoteSource } from './notes-beside-code';
+import { findBlock, linesNow, mapSource, nearLine, noteKey, type NoteSource } from './notes-beside-code';
 import type { Note } from './change-file';
-import { goneSteps, noteKeys, notesInNoProcess, notesNeedingProcess, processFacts } from './processes';
-import type { RepoMap } from './repo-map';
+import { goneSteps, noteKeys, notesInNoProcess, notesNeedingProcess, processFacts, stepKey } from './processes';
+import { FILE_NOTES_PART, type RepoMap } from './repo-map';
 import type { StoredMap } from './store';
 
 /** The endings of the names of code files. Everything else (data, text, lock files, pictures) gets no notes. The one list for the rule. */
@@ -24,7 +26,6 @@ const GROUP_LINES = 400; // the size that a group grows to; a longer file is a g
 const LONG_FILE = 600; // a code file with more lines is cut into parts
 const PART_LINES = 400; // the size of a part
 const PART_REACH = 150; // how far a cut may stand from 400 lines, and the fewest lines of a last part
-const ENOUGH = 0.8; // a file keeps its notes while this share of them still stands at the text of their lines
 
 /** Groups largest first, by the size that `size` gives; groups of the same size keep their order (the order of the areas, then of the paths). */
 export const largestFirst = <T>(groups: T[], size: (group: T) => number): T[] => groups.map((group, at) => ({ group, at, size: size(group) }))
@@ -236,26 +237,23 @@ export function partsOf(path: string, text: string): [number, number][] {
 }
 
 /**
- * The code files of the repo that need notes, in groups for the notes writers. A file needs notes when the map has none for it, or fewer than 8 of 10 of its notes still stand at the text of their lines;
- * a file that a writer called empty stays out while its text is the same. With `all`, every code file. A group holds whole files of one area of the top diagram, in the order of their paths,
+ * The code files of the repo that need notes, in groups for the notes writers. A file needs notes when the map has none for it; a file that a writer called
+ * empty stays out while its text is the same. A file whose code changed keeps its notes: the update checks each of them (changedNotes). With `all`, every code file. A group holds whole files of one area of the top diagram, in the order of their paths,
  * about 400 lines in sum; a file of more than 400 lines is a group of its own. A file of more than 600 lines is cut into parts (partsOf), each a group of its own: a part needs notes while no
  * note and no skip starts in its lines, or while its file needs notes. The groups are listed largest first.
  */
 export function noteGroups(folder: string, stored: StoredMap | undefined, all = false): NoteGroups {
   const map = stored?.map;
-  const source = stored && fileNotesSource(stored);
-  const noted = new Map<string, number>();
-  for (const note of map?.fileNotes ?? []) noted.set(note.file, (noted.get(note.file) ?? 0) + 1);
+  const noted = new Map<string, number[]>(); // the first line of each note and skip of a file
+  for (const one of [...(map?.fileNotes ?? []), ...(map?.skips ?? [])]) noted.set(one.file, [...(noted.get(one.file) ?? []), one.lines[0]]);
   const { files, skipped, leftOut } = codeFiles(folder);
   const wanted = new Map<string | undefined, NoteFile[]>(); // by area, in the order of the paths
   for (const { path, text } of files) {
-    const count = noted.get(path) ?? 0;
-    const standing = source && count ? notesOfFile([source], path, text, () => undefined).notes : [];
-    const needs = count ? standing.length / count < ENOUGH : map?.noNotes?.[path] !== fingerprint(text);
+    const starts = noted.get(path) ?? [];
+    const needs = !starts.length && map?.noNotes?.[path] !== fingerprint(text);
     const parts = partsOf(path, text);
-    // Every part of a file that needs notes. Of a file whose notes stand, each part where no note and no skip starts: its writer failed.
-    const starts = [...standing.map((note) => note.lines[0]), ...(map?.skips ?? []).filter((skip) => skip.file === path).map((skip) => skip.lines[0])];
-    const listed = all || needs ? parts : count && parts.length > 1 ? parts.filter(([from, to]) => !starts.some((line) => line >= from && line <= to)) : [];
+    // Every part of a file that needs notes. Of a file with notes, each part where no note and no skip starts: its writer failed.
+    const listed = all || needs ? parts : parts.length > 1 ? parts.filter(([from, to]) => !starts.some((line) => line >= from && line <= to)) : [];
     const area = areaOf(map, path);
     for (const part of listed) wanted.set(area, [...(wanted.get(area) ?? []), { path, lines: part[1] - part[0] + 1, ...(parts.length > 1 ? { part } : {}) }]);
   }
@@ -379,3 +377,92 @@ export const filesNeedingNotes = (folder: string, stored: StoredMap | undefined)
 
 /** The notes of a file that the map holds, in the order of their lines. */
 export const notesOf = (map: RepoMap, path: string): Note[] => (map.fileNotes ?? []).filter((note) => note.file === path).sort((a, b) => a.lines[0] - b.lines[0]);
+
+// ----- the update of the notes after a change of the code -----
+
+/** A code file that changed: its text, its fingerprint, and whether Git does not track it yet. */
+export interface ChangedCode {
+  path: string;
+  text: string;
+  fingerprint: string;
+  untracked: boolean;
+}
+
+/**
+ * The code files that changed since the commit `base`: in a later commit, not committed, or new. A file whose fingerprint `done` holds is left out: the last
+ * update listed it with that text. A removed file has no notes to update.
+ */
+export function changedCode(folder: string, base: string, done: Record<string, string> = {}): ChangedCode[] {
+  const list = (...args: string[]): string[] => (tryGit(folder, ...args) ?? '').split('\n').filter(Boolean);
+  const untracked = new Set(list('ls-files', '--others', '--exclude-standard'));
+  const scope = readScope(folder) ?? [];
+  return [...new Set([...list('diff', '--name-only', base), ...untracked])].sort().flatMap((path) => {
+    const rule = ruleFor(folder, path, lineFor(scope, path));
+    const print = rule.notes ? fingerprint(rule.text!) : '';
+    return rule.notes && done[path] !== print ? [{ path, text: rule.text!, fingerprint: print, untracked: untracked.has(path) }] : [];
+  });
+}
+
+/** A note of a changed file whose code is no longer at its lines. `key` names it in "gone" of add-notes; `now` is the code at its place now, the lines `at`. */
+export interface ChangedNote {
+  key: string;
+  title: string;
+  text?: string;
+  was: string[];
+  now: string[];
+  at: [number, number];
+}
+
+/** The work of the update in one changed file: its notes whose code changed, and the lines [first, last] of its new code that no note covers. */
+export interface FileUpdate {
+  path: string;
+  fingerprint: string;
+  notes: ChangedNote[];
+  newCode: [number, number][];
+}
+
+/** The diff of a file since a commit, or nothing when Git cannot give it. */
+function diffSince(folder: string, base: string, path: string): string {
+  try {
+    return fileDiff(folder, base, path);
+  } catch {
+    return '';
+  }
+}
+
+/**
+ * What `apostil note-groups --changed` lists: of each changed file with work, each note whose code is no longer at its lines, also where it moved, and the new
+ * code with no note. The place of such a note now is the first line of its code, nearest to its old place, else its old place; it reaches to the end of a
+ * definition that starts there, else it has as many lines as the note had. New code is each run of lines that Git added since `base` (every line of a new
+ * file) that holds a line with text that no note covers where it stands.
+ */
+export function changedNotes(folder: string, stored: StoredMap, base: string, files: ChangedCode[]): FileUpdate[] {
+  const kept = stored.map.noteCode ?? {};
+  return files.flatMap(({ path, text, fingerprint: print, untracked }) => {
+    const lines = text.split('\n');
+    const definitions = definitionsOf(path, text);
+    const covered = new Set<number>();
+    const notes: ChangedNote[] = [];
+    (stored.map.fileNotes ?? []).forEach((note, index) => {
+      const was = kept[noteKey(FILE_NOTES_PART, index)];
+      if (note.file !== path || !was) return;
+      const stands = linesNow(note, was, lines);
+      if (stands) {
+        for (let line = stands[0]; line <= stands[1]; line++) covered.add(line);
+        return;
+      }
+      const found = findBlock(lines, was.slice(0, 1), nearLine(note, lines));
+      const from = found >= 0 ? found + 1 : Math.min(note.lines[0], lines.length);
+      const to = definitions.find((one) => one.lines[0] === from)?.lines[1] ?? Math.min(from + was.length - 1, lines.length);
+      notes.push({ key: stepKey(note), title: note.title, ...(note.text ? { text: note.text } : {}), was, now: lines.slice(from - 1, to), at: [from, to] });
+    });
+    const runs: [number, number][] = [];
+    for (const line of untracked ? Array.from({ length: lineCount(text) }, (_, at) => at + 1) : addedLines(diffSince(folder, base, path))) {
+      const last = runs.at(-1);
+      if (last?.[1] === line - 1) last[1] = line;
+      else runs.push([line, line]);
+    }
+    const newCode = runs.filter(([from, to]) => lines.slice(from - 1, to).some((one, at) => one.trim() && !covered.has(from + at)));
+    return notes.length || newCode.length ? [{ path, fingerprint: print, notes, newCode }] : [];
+  });
+}

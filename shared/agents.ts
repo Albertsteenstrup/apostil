@@ -248,6 +248,21 @@ export interface RunModels { claude?: string; codex?: string; antigravity?: stri
 export const modelSettingOf = (app: string, models: RunModels): string | undefined =>
   (app === 'claude-code' ? models.claude : app === 'codex' ? models.codex : app === 'antigravity' ? models.antigravity : undefined);
 
+/**
+ * How long Claude Code's print mode waits after the last turn of the lead for writers that still run, before it stops them (its default is 10 minutes,
+ * which cut off a real map run). Not 0, which waits for ever: a writer that hangs must not hold the run for ever.
+ */
+export const WAIT_FOR_WRITERS_MS = 60 * 60_000;
+
+/**
+ * The environment of a run that Apostil starts: the hook `apostil inbox --wait` must not hold it up; Claude Code waits up to 60 minutes for writers after
+ * the last turn of the lead; and it may run WRITERS_AT_ONCE subagents at once (its own default is 20, so only a lower setting of the person is raised).
+ */
+export const runEnvironment = (env: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv => ({
+  ...env, APOSTIL_NO_WAIT: '1', CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS: String(WAIT_FOR_WRITERS_MS),
+  ...(Number(env.CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS) < WRITERS_AT_ONCE ? { CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS: String(WRITERS_AT_ONCE) } : {}),
+});
+
 /** The options of a run in a folder: the store, the models, and the modes that the person set as default for Claude Code and Codex. */
 export const runOptions = (folder: string, store: string, models: RunModels = {}): RunOptions => ({
   store, claudeModel: models.claude, codexModel: models.codex, antigravityModel: models.antigravity, opencodeModel: opencodeSmallModel(folder), claudeMode: claudeDefaultMode(folder), codexSandbox: codexDefaultSandbox(),

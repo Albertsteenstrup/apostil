@@ -17,6 +17,7 @@ export const WRITER_FILES: Record<string, string[]> = {
   overview: [`${MAP}/overview-writer-prompt.md`, RULES, `${MAP}/example-map.json`],
   area: [`${MAP}/area-writer-prompt.md`, RULES, `${MAP}/example-area-diagram.json`],
   notes: [`${MAP}/notes-writer-prompt.md`, RULES],
+  update: [`${MAP}/update-writer-prompt.md`, `${MAP}/notes-writer-prompt.md`, RULES],
   process: [`${MAP}/process-writer-prompt.md`, RULES],
   service: [`${MAP}/service-writer-prompt.md`, RULES],
   mark: [`${MAP}/mark-writer-prompt.md`, RULES],

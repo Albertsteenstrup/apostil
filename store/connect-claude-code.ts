@@ -1,6 +1,6 @@
 // Connects Claude Code: the hooks of Apostil and the rules that allow commands, in one of its settings files.
-// Three hooks: the wait hook brings sent remarks into a session (apostil connect), the hint tells the agent at its start to use the map (added by hand; apostil setup leaves it out),
-// and the pull-request hook tells the agent to describe a pull request that it opened (apostil setup adds it).
+// Four hooks: the wait hook brings sent remarks into a session (apostil connect), the hint tells the agent at its start to use the map (added by hand; apostil setup leaves it out),
+// the pull-request hook tells the agent to describe a pull request that it opened, and the update hook keeps the notes of the map up to date with the code (apostil setup adds both).
 
 import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
@@ -26,6 +26,9 @@ export const HINT_HOOK: ApostilHook = { events: ['SessionStart'], hook: { type: 
 
 /** The pull-request hook: after a Bash command, it tells the agent to describe a pull request that the command opened (store/pr-hook.ts). */
 export const PR_HOOK: ApostilHook = { events: ['PostToolUse'], matcher: 'Bash', hook: { type: 'command', command: 'apostil pr-hook', timeout: 10 } };
+
+/** The update hook: after each answer, it starts the update of the notes of the changed code in the background (store/auto-update.ts). */
+export const AUTO_HOOK: ApostilHook = { events: ['Stop'], hook: { type: 'command', command: 'apostil auto-update', timeout: 10 } };
 
 /** The rules that allow the commands that only read the map, so that the person is not asked for each. */
 export const READ_MAP_RULES = ['overview*', 'find *', 'notes *', 'process *', 'diagram *', 'diagrams*', 'tests *', 'why *'].map((command) => `Bash(apostil ${command})`);

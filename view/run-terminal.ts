@@ -1,8 +1,8 @@
 // Runs Claude Code in a terminal of VS Code, which a person can watch and answer: the map run of Home, and a comment sent to a new or a known session.
 
 import * as vscode from 'vscode';
-import { findOnPath } from '../shared/agents';
-import { runEnvironment, type RunTerminals } from './agent-run';
+import { findOnPath, runEnvironment } from '../shared/agents';
+import type { RunTerminals } from './agent-run';
 
 const live = new Map<string, vscode.Terminal>(); // by session, while its terminal is open
 const PASTE = ['\x1b[200~', '\x1b[201~']; // the start and the end of a bracketed paste: the lines of a message stay one message

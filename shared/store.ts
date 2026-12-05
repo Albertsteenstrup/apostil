@@ -667,6 +667,11 @@ export class Store {
     return row && { map: JSON.parse(row.map_json), savedAt: row.saved_at, commit: row.commit_id };
   }
 
+  /** The commit of the last save of the map of a repo, or undefined when it has no map: it reads no map, so a hook asks it fast. */
+  mapCommit(repoId: string): string | undefined {
+    return (this.db.prepare('select commit_id from repo_map where repo_id = ?').get(repoId) as Row | undefined)?.commit_id;
+  }
+
   // ----- the run that writes the map -----
 
   /** The record of the map run of a repo: the run that writes its map now, or the last one. */

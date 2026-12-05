@@ -20,6 +20,7 @@ import { cleanup } from './cleanup';
 import { connectClaudeCode } from './connect-claude-code';
 import { doctor } from './doctor';
 import { hintCommand } from './hint';
+import { autoUpdateHook, autoUpdateRun } from './auto-update';
 import { prHookCommand } from './pr-hook';
 import { readHookCommand } from './read-hook';
 import { runIssue } from './issue';
@@ -74,6 +75,7 @@ const USAGE: Record<string, string> = {
   hint: 'apostil hint [--text] (for the SessionStart hook of Claude Code: in a repo with a map, the JSON that tells the agent which commands read the map; --text: the text alone; else nothing, and never exit code 1)',
   'pr-hook': 'apostil pr-hook (for the PostToolUse hook of Claude Code, matcher Bash; reads its JSON on standard input: after a gh pr create that printed a pull request address, the JSON that tells the agent to describe the pull request; else nothing, and never exit code 1)',
   'read-hook': 'apostil read-hook (for the PreToolUse hook of Claude Code, matcher Bash, that a map run gets; reads its JSON on standard input: for a command that only reads files, the JSON that allows it; else nothing, and never exit code 1)',
+  'auto-update': 'apostil auto-update (for the Stop hook of Claude Code; reads its JSON on standard input: when code of a repo with a map changed since the last update, starts the update of its notes in the background, or asks for one more after the update that works; prints nothing, and never exit code 1. --run is the update itself)',
   ...PROMPT_USAGE,
 };
 const POINT_KINDS = ['note-not-supported', 'no-note', 'thing-not-supported'];
@@ -146,7 +148,7 @@ function run(store: Store, command: string, [argument = '', ...more]: string[], 
     const find = 'find' in flags ? (flagText(flags.find) ?? '') : undefined;
     return runMapCommand(store, command, argument, folder, {
       full: flags.full === true, all: flags.all === true, set: flagText(flags.set), group: flagText(flags.group), check: flags.check === true, find, fit: flags.fit === true,
-      text: flags.text === true, limit: 'limit' in flags ? (flagText(flags.limit) ?? '') : undefined, more, to: flagText(flags.to), off: flags.off === true,
+      text: flags.text === true, changed: flags.changed === true, limit: 'limit' in flags ? (flagText(flags.limit) ?? '') : undefined, more, to: flagText(flags.to), off: flags.off === true,
     });
   }
   // --base <commit>: on a main branch, the change is every commit after that one. The save stores it, so later commands need it no more.
@@ -264,9 +266,8 @@ const isFolder = (path: string): boolean => existsSync(path) && statSync(path).i
 
 /** The hook of an agent app sends JSON with session_id and cwd on standard input. */
 function hookInput(): { session_id?: string; cwd?: string } {
-  if (process.stdin.isTTY) return {};
   try {
-    return JSON.parse(readFileSync(0, 'utf8'));
+    return JSON.parse(hookText());
   } catch {
     return {};
   }
@@ -318,6 +319,15 @@ function runForPerson(command: string, words: string[]): void {
   if (!result.ok) process.exitCode = 1;
 }
 
+/** The standard input that a hook sends, as text: never read from a terminal, and empty when there is none. */
+function hookText(): string {
+  try {
+    return process.stdin.isTTY ? '' : readFileSync(0, 'utf8');
+  } catch {
+    return '';
+  }
+}
+
 /** Runs one command. Only `inbox` waits for anything: every other command has done its work and printed when this returns. */
 export async function main(args: string[]): Promise<void> {
   const [command, ...words] = args;
@@ -331,29 +341,16 @@ export async function main(args: string[]): Promise<void> {
     if (hint) console.log(hint);
     return;
   }
-  // Run by a hook after each Bash command: it prints the JSON or nothing, reads standard input only when a hook sends it (never a terminal), and never fails.
-  if (command === 'pr-hook' && !args.includes('--help')) {
-    let stdin = '';
-    try {
-      if (!process.stdin.isTTY) stdin = readFileSync(0, 'utf8');
-    } catch {
-      // no input: nothing to say
-    }
-    const said = prHookCommand(stdin);
+  // Run by a hook after each Bash command (pr-hook), or before each Bash command of a map run (read-hook): it prints the JSON or nothing, and never fails.
+  if ((command === 'pr-hook' || command === 'read-hook') && !args.includes('--help')) {
+    const said = (command === 'pr-hook' ? prHookCommand : readHookCommand)(hookText());
     if (said) console.log(said);
     return;
   }
-  // Run by a hook before each Bash command of a map run: the same, with the JSON that allows a command that only reads.
-  if (command === 'read-hook' && !args.includes('--help')) {
-    let stdin = '';
-    try {
-      if (!process.stdin.isTTY) stdin = readFileSync(0, 'utf8');
-    } catch {
-      // no input: nothing to say
-    }
-    const said = readHookCommand(stdin);
-    if (said) console.log(said);
-    return;
+  // Run by a hook after each answer: it starts the update of the notes, or nothing; it prints nothing and never fails. The update that it starts has --run.
+  if (command === 'auto-update' && !args.includes('--help')) {
+    const at = words.indexOf('--folder');
+    return words.includes('--run') ? autoUpdateRun(resolve((at >= 0 && words[at + 1]) || process.cwd())).catch(() => undefined) : void autoUpdateHook(hookText());
   }
   // link, links and prompt print text, not JSON; a problem goes to the error output, with exit code 1.
   if (['link', 'links', 'prompt'].includes(command) && !args.includes('--help')) {
@@ -395,7 +392,7 @@ export async function main(args: string[]): Promise<void> {
     else if (words[index] === '--full') flags.full = true;
     else if (words[index] === '--all') flags.all = true;
     else if (words[index] === '--check') flags.check = true;
-    else if (['--fit', '--other-site', '--text', '--off'].includes(words[index])) flags[words[index].slice(2)] = true;
+    else if (['--fit', '--other-site', '--text', '--off', '--changed'].includes(words[index])) flags[words[index].slice(2)] = true;
     else if (words[index] === '--all-repos') flags['all-repos'] = true;
     else if (words[index] === '--remove' || words[index] === '--removed' || words[index] === '--no-open') flags[words[index].slice(2)] = true;
     else rest.push(words[index]);

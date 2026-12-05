@@ -189,7 +189,7 @@ test('the notes of files stand beside the code: in place of the notes of the dia
   done();
 });
 
-test('note-groups: groups of about 400 lines of whole files, a file of 400 to 600 lines whole in a group of its own, files left out, a new file taken in, and a second run that lists only what changed', () => {
+test('note-groups: groups of about 400 lines of whole files, a file of 400 to 600 lines whole in a group of its own, files left out, a new file taken in, and a second run that lists only the files with no notes', () => {
   const { repo, store, id, done } = setup();
   const functions = (count: number, size: number, prefix: string): string => Array.from({ length: count }, (_, at) => `def ${prefix}${at}():\n${Array.from({ length: size - 1 }, (_, line) => `    value_${line} = ${line}`).join('\n')}\n`).join('\n\n');
   repo.write('src/big.py', functions(8, 60, 'big')); // 494 lines
@@ -224,9 +224,9 @@ test('note-groups: groups of about 400 lines of whole files, a file of 400 to 60
   const small = flat.filter((path) => path !== 'src/big.py');
   assert.equal(addNotesToMap(store, repo.folder, { notes: small.map((path) => note(path, [1, 2], `Start ${path.replace(/\W/g, ' ')}`)) }).saved, true);
   assert.deepEqual(noteGroups(repo.folder, store.getMap(id)).groups.map((group) => group.files.map((file) => file.path)), [['src/big.py']]);
-  // A file whose code changed (its noted lines are no longer there) is listed again.
+  // A file whose code changed keeps its notes: the update checks each of them (note-groups --changed).
   repo.write('src/half1.py', `def other():\n    return 3\n${'x = 1\n'.repeat(10)}`);
-  assert.deepEqual(noteGroups(repo.folder, store.getMap(id)).groups.flatMap((group) => group.files.map((file) => file.path)).sort(), ['src/big.py', 'src/half1.py']);
+  assert.deepEqual(noteGroups(repo.folder, store.getMap(id)).groups.flatMap((group) => group.files.map((file) => file.path)), ['src/big.py']);
   // A file that a writer called empty stays out while its text is the same; --all lists every code file.
   addNotesToMap(store, repo.folder, { notes: [], files: ['src/half1.py'] });
   assert.ok(!noteGroups(repo.folder, store.getMap(id)).groups.some((group) => group.files.some((file) => file.path === 'src/half1.py')));
@@ -258,12 +258,12 @@ test('note-groups: a file of more than 600 lines is cut into parts, each a group
   assert.equal(addNotesToMap(store, repo.folder, { notes: [], ranges: [{ file: 'src/long.py', from: 817, to: 1020 }], skip: [{ file: 'src/long.py', lines: [817, 866], why: 'Sets values that the tests read.' }] }).saved, true);
   assert.deepEqual(listed(), [[409, 816]]);
   assert.deepEqual(listed(true), LONG_PARTS); // --all lists every part
-  // When fewer than 8 of 10 notes of the file stand, every part is listed.
+  // A file whose code changed keeps the parts where its notes start: the update checks each note (note-groups --changed).
   repo.write('src/long.py', LONG.replace(/value_(\d+) = /g, 'other_$1 = '));
-  assert.deepEqual(listed(), LONG_PARTS);
-  // A writer of one part cannot set the whole file aside (the next test), so every part stays listed.
+  assert.deepEqual(listed(), [[409, 816]]);
+  // A writer of one part cannot set the whole file aside (the next test).
   assert.equal(addNotesToMap(store, repo.folder, { notes: [], files: ['src/long.py'] }).saved, false);
-  assert.deepEqual(listed(), LONG_PARTS);
+  assert.deepEqual(listed(), [[409, 816]]);
   done();
 });
 

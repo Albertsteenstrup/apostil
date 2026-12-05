@@ -3,7 +3,7 @@
 
 import { afterSave, readJson } from './read-input';
 import { fileText, repoId } from '../shared/git';
-import { codeFiles, fileNotesSource, filesNeedingNotes, groupProcessFacts, noteGroups, notesOf, readyProcessGroups } from '../shared/note-groups';
+import { changedCode, changedNotes, codeFiles, fileNotesSource, filesNeedingNotes, groupProcessFacts, noteGroups, notesOf, readyProcessGroups } from '../shared/note-groups';
 import { findInMap, mapOverview, NO_MAP_WORDS, notesNow, notesText, processText } from '../shared/map-read';
 import { notesOfFile } from '../shared/notes-beside-code';
 import { processFacts, processWithHandoffs, stepKey } from '../shared/processes';
@@ -13,6 +13,7 @@ import { DEFAULT_RULES, type Look } from '../shared/look';
 import { lookSlots } from '../shared/look-slots';
 import { mapFit } from '../shared/map-fit';
 import { markFacts, readyMarkGroups, SERVICES, setsOf, valuesOf } from '../shared/marks';
+import { updateBase } from './auto-update';
 import { lookChanges } from './look-changes';
 import { mapForWriters, mapMaterial } from './map-material';
 import { mapSaveOf, recordMapSave } from './map-run';
@@ -30,7 +31,7 @@ export const MAP_USAGE: Record<string, string> = {
   'save-map': 'apostil save-map <map.json> (or - for standard input)',
   'add-diagram': 'apostil add-diagram <diagram.json> (or - for standard input)',
   'add-notes': 'apostil add-notes <notes.json> (or - for standard input)',
-  'note-groups': 'apostil note-groups [--all]',
+  'note-groups': 'apostil note-groups [--all] [--changed [<path> ...]] (--changed: the code files that changed since the last update of the notes, each with its notes whose code changed and its new code; with paths, those files with the code of each note then and now)',
   notes: 'apostil notes <path> [<path> ...] [--text] (several paths print { "files": [ ... ] }, one entry for each; a note has "now": [from, to] when its lines moved, and "changed": true when their text is no longer in the file; --text: plain lines, each note at its lines now)',
   'add-processes': 'apostil add-processes <processes.json> (or - for standard input)',
   'process-groups': 'apostil process-groups [--all]',
@@ -63,11 +64,13 @@ export interface MapFlags {
   more?: string[]; // the words after the first argument: the other paths of apostil notes, the other words of apostil find
   to?: string; // apostil pin: the diagram to pin to
   off?: boolean; // apostil pin: unpin
+  changed?: boolean; // apostil note-groups: the work of the update of the notes after a change of the code
 }
 
 /**
  * Runs one of the map commands. Returns what to print and if the command did its work.
- * A save of a writer that worked is kept in the record of the map run (store/map-run.ts); `env` says which session saves.
+ * A save of a writer that worked is kept in the record of the map run (store/map-run.ts); `env` says which session saves. A save of an update
+ * (APOSTIL_AUTO_UPDATE) keeps no record, so Home shows nothing while it works.
  */
 export function runMapCommand(store: Store, command: string, argument: string, folder: string, flags: MapFlags = {}, env: Record<string, string | undefined> = process.env): Done {
   const { full = false, all = false } = flags;
@@ -75,7 +78,7 @@ export function runMapCommand(store: Store, command: string, argument: string, f
   /** The answer of a save command of a writer, for the JSON that it was given. */
   const saved = (given: unknown, result: { saved: boolean; files?: number }): Done => {
     try {
-      if (result.saved) recordMapSave(store, folder, mapSaveOf(command, given, result), env);
+      if (result.saved && !env.APOSTIL_AUTO_UPDATE) recordMapSave(store, folder, mapSaveOf(command, given, result), env);
     } catch { /* the record is a help for the owner: a save never fails for it */ }
     return { output: result.saved ? afterSave(result, folder, argument) : result, ok: result.saved };
   };
@@ -95,7 +98,16 @@ export function runMapCommand(store: Store, command: string, argument: string, f
     case 'add-notes': { const given = draft(); return saved(given, addNotesToMap(store, folder, given)); }
     case 'add-processes': { const given = draft(); return saved(given, addProcessesToMap(store, folder, given)); }
     case 'add-marks': { const given = draft(); return saved(given, addMarksToMap(store, folder, given)); }
-    case 'note-groups': return { output: noteGroups(folder, store.getMap(repoId(folder)), all), ok: true };
+    case 'note-groups': {
+      const stored = store.getMap(repoId(folder));
+      if (!flags.changed) return { output: noteGroups(folder, stored, all), ok: true };
+      const from = stored && updateBase(store.folder, folder, stored.commit);
+      if (!stored || !from) return NO_MAP;
+      const paths = [argument, ...(flags.more ?? [])].filter(Boolean);
+      const files = changedNotes(folder, stored, from.base, changedCode(folder, from.base, from.done).filter((file) => !paths.length || paths.includes(file.path)));
+      // The lead gets the counts of each file; a writer names its file, and gets its notes with their code.
+      return { output: { files: paths.length ? files : files.map(({ path, notes, newCode }) => ({ path, notes: notes.length, newCode })) }, ok: true };
+    }
     case 'notes': {
       const stored = store.getMap(repoId(folder));
       const paths = [argument, ...(flags.more ?? [])].filter(Boolean);
