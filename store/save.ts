@@ -9,12 +9,13 @@ import { missingCode, missingLinkCode } from '../shared/diagram-code';
 import { baseOf, changedFiles, commitExists, currentBranch, fileText, headCommit, repoFiles, repoId, repoRoot, tryGit, type ChangedFile } from '../shared/git';
 import { codeFiles, fingerprint, partsOf } from '../shared/note-groups';
 import { rawLineProblems } from '../shared/notebook';
-import { noteCodeOf } from '../shared/notes-beside-code';
+import { linesNow, noteCodeOf } from '../shared/notes-beside-code';
+import { stepKey } from '../shared/processes';
 import { sameDiagramText } from '../shared/repo-diagram';
 import { diagramGraph } from '../shared/diagram-graph';
 import { boxOf, checkMap, downsOf, fileNotesProblems, fileNotesStyle, isSmall, mapAsChange, mapNoteProblems, mapProblems, textWording, type MapCheck, type RepoMap } from '../shared/repo-map';
 import type { CheckResult, Store } from '../shared/store';
-import { freshNotes, isFileNoteKey, notesWithCode, sortedNotes, withFileNotes, withNoteCode } from './note-code';
+import { freshNotes, isFileNoteKey, notesWithCode, sortedNotes, withFileNotes, withNoteCode, type NoteWithCode } from './note-code';
 import { mapProcessProblems } from './processes-save';
 
 export interface SaveResult {
@@ -210,6 +211,7 @@ export interface AddNotesResult {
   style?: string[]; // words of the saved notes that may break the rules (fileNotesStyle): a warning, the notes are saved
   skipsLeftOut?: SkipLeftOut[]; // the skips that were not kept: the notes are saved all the same
   gaps?: Gap[]; // the code of the saved files that has no note and no skip: at most 30, the most used first
+  waiting?: string[]; // an update: the files that changed after note-groups listed them, not saved; the next update lists them again
 }
 
 /** A skip that add-notes did not keep, with the reason in one short sentence. */
@@ -225,6 +227,8 @@ interface NotesDraft {
   files?: string[]; // files with no code worth a note
   ranges?: { file: string; from: number; to: number }[]; // the writer wrote only these lines of a long file
   skip?: unknown[]; // code that needs no note, each with why; a skip that is no item of "gaps" is left out
+  fingerprints?: Record<string, string>; // an update: each file with its fingerprint as `apostil note-groups --changed` listed it
+  gone?: string[]; // an update: the keys of the listed notes whose code is gone; they stay as they are
 }
 
 const MOST_GAPS = 30;
@@ -236,12 +240,14 @@ const isSkip = (one: any): boolean => typeof one?.file === 'string' && Array.isA
 /** The problems of the JSON itself, before the notes are read: its shape, and a file or a range that is no file of the repo. */
 function notesDraftProblems(folder: string, draft: unknown): string[] {
   if (!draft || typeof draft !== 'object' || Array.isArray(draft)) return ['The JSON must be an object: { "notes": [ ... ], "files": [ ... ]?, "ranges": [ ... ]?, "skip": [ ... ]? }.'];
-  const { notes, files, ranges, skip } = draft as Record<string, unknown>;
+  const { notes, files, ranges, skip, fingerprints, gone } = draft as Record<string, unknown>;
   const problems: string[] = [];
   if (!Array.isArray(notes)) problems.push('"notes" must be a list of notes. Write an empty list when no file has a note.');
   if (files !== undefined && !isList(files, (one) => typeof one === 'string')) problems.push('"files" must be a list of paths: the files that have no code worth a note.');
   if (ranges !== undefined && !isList(ranges, isRange)) problems.push('"ranges" must be a list of { "file", "from", "to" }, with "from" and "to" counted from 1.');
   if (skip !== undefined && !Array.isArray(skip)) problems.push('"skip" must be a list of { "file", "lines": [first, last], "why" }, with "file" and "lines" from an item of "gaps".');
+  if (fingerprints !== undefined && (typeof fingerprints !== 'object' || !isList(Object.values(fingerprints ?? 0), (one) => typeof one === 'string'))) problems.push('"fingerprints" must be an object of path and fingerprint, copied from apostil note-groups --changed.');
+  if (gone !== undefined && !isList(gone, (one) => typeof one === 'string')) problems.push('"gone" must be a list of the keys of notes, copied from apostil note-groups --changed.');
   if (problems.length) return problems;
   const known = new Set(repoFiles(folder) ?? []);
   const named = [...((files as string[] | undefined) ?? []), ...((ranges as { file: string }[] | undefined) ?? []).map((range) => range.file)];
@@ -292,6 +298,8 @@ function wholeSplitFiles(folder: string, named: string[], ranges: NonNullable<No
 /**
  * Adds notes of files to the stored map. It replaces the notes of every file that the draft names (a file of a note, or a path of "files"), and of a file with "ranges" only the notes that start in a range;
  * a file cut into parts needs "ranges" (wholeSplitFiles). The notes of other files stay. The store reads, changes and writes the map in one step, so writers at the same time keep each other's notes. Nothing is stored when a note has a problem.
+ * An update (with "fingerprints") saves the notes of a file only while its text is the one that note-groups --changed listed. Of such a file only the notes
+ * whose code is no longer at their lines go, but those whose key is in "gone": the notes of the draft take their place (updatedNote).
  */
 export function addNotesToMap(store: Store, folder: string, draft: unknown): AddNotesResult {
   let result: AddNotesResult = { saved: false, problems: [] };
@@ -302,18 +310,34 @@ export function addNotesToMap(store: Store, folder: string, draft: unknown): Add
       return undefined;
     }
     const shape = notesDraftProblems(folder, draft);
-    const { notes = [], files = [], ranges = [], skip: given = [] } = (shape.length ? {} : draft) as NotesDraft;
+    const { notes: written = [], files = [], ranges = [], skip: given = [], fingerprints, gone = [] } = (shape.length ? {} : draft) as NotesDraft;
+    const texts = new Map(Object.keys(fingerprints ?? {}).map((path) => [path, fileText(folder, path) ?? '']));
+    const updated = new Set([...texts].filter(([path, text]) => fingerprint(text) === fingerprints![path]).map(([path]) => path));
+    const notes = fingerprints ? written.filter((note) => updated.has(note.file)) : written;
+    const waiting = fingerprints ? [...new Set([...texts.keys(), ...written.map((note) => note.file)])].filter((path) => !updated.has(path)) : [];
     // Each note is checked as the note of a diagram is, and the JSON alone must keep the rules of the notes of files.
     const sound = shape.length ? shape : fileNotesProblems(notes, 'The notes'); // a note with a wrong shape is not read further
-    const problems = sound.length ? sound : [...wholeSplitFiles(folder, [...notes.map((note) => note.file), ...files], ranges), ...mapNoteProblems(folder, [], notes), ...outsideRanges(notes, ranges)];
+    const wholes = [...(fingerprints ? [] : notes.map((note) => note.file)), ...files];
+    const problems = sound.length ? sound : [...wholeSplitFiles(folder, wholes, ranges), ...mapNoteProblems(folder, [], notes), ...outsideRanges(notes, ranges)];
     if (problems.length) {
       result = { saved: false, problems };
       return undefined;
     }
-    const named = new Set([...notes.map((note) => note.file), ...files, ...ranges.map((range) => range.file)]);
+    const named = new Set([...wholes, ...ranges.map((range) => range.file)]);
     const inRanges = (file: string, line: number): boolean => !ranges.some((range) => range.file === file) || ranges.some((range) => range.file === file && line >= range.from && line <= range.to);
     const replaced = (note: Pick<Note, 'file' | 'lines'>): boolean => named.has(note.file) && inRanges(note.file, note.lines[0]);
-    const all = sortedNotes([...notesWithCode(stored).filter((one) => !replaced(one.note)), ...freshNotes(folder, notes)]);
+    // An update keeps the notes of a listed file that stand and those in "gone"; the draft's notes take the place of the others, and their lines: a note that
+    // stands moves from them to its lines now, a gone note there goes.
+    const lines = new Map([...updated].map((path) => [path, texts.get(path)!.split('\n')]));
+    const taken = new Set(notes.map(stepKey));
+    const updatedNote = (one: NoteWithCode): NoteWithCode[] => {
+      const key = stepKey(one.note);
+      const now = one.code && linesNow(one.note, one.code, lines.get(one.note.file)!);
+      if (now && taken.has(key) && one.note.cell === undefined) return [{ ...one, note: { ...one.note, lines: now } }];
+      return !one.code || now || (gone.includes(key) && !taken.has(key)) ? [one] : [];
+    };
+    const kept = notesWithCode(stored).flatMap((one) => (replaced(one.note) ? [] : updated.has(one.note.file) ? updatedNote(one) : [one]));
+    const all = sortedNotes([...kept, ...freshNotes(folder, notes)]);
     const total = fileNotesProblems(all.map((one) => one.note), 'The notes of the file', false); // the notes of other files stay as they were written
     if (total.length) {
       result = { saved: false, problems: total };
@@ -329,7 +353,7 @@ export function addNotesToMap(store: Store, folder: string, draft: unknown): Add
     const skips = [...(stored.skips ?? []).filter((one) => !replaced(one) && !skip.some((other) => other.file === one.file && other.lines.join() === one.lines.join())), ...skip];
     const { noNotes: _oldNone, skips: _oldSkips, ...rest } = stored;
     const style = fileNotesStyle(notes);
-    result = { saved: true, problems: [], notes: notes.length, files: named.size, ...(style.length ? { style } : {}), ...(leftOut.length ? { skipsLeftOut: leftOut } : {}) };
+    result = { saved: true, problems: [], notes: notes.length, files: named.size + updated.size, ...(style.length ? { style } : {}), ...(leftOut.length ? { skipsLeftOut: leftOut } : {}), ...(waiting.length ? { waiting } : {}) };
     // The gaps are found after the store is written, so that other writers do not wait for them. A set-aside file has none.
     const saved = all.map((one) => one.note);
     const paths = [...new Set([...named, ...skip.map((one) => one.file)])].filter((path) => !noNotes[path]);

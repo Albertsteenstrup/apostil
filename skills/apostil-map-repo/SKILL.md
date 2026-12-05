@@ -11,7 +11,7 @@ Do this when the owner asks for a map of the repo, when he asks for notes and no
 
 ## Notes for a map
 
-Notes do not need a change. `apostil map` says how many notes the map holds (`notes`) and in how many files (`notedFiles`), and gives a `hint` when code files need notes. When the owner asks for notes, or `apostil map` gives that `hint`, keep the top diagram and the diagrams of the areas and do only Step 3. A second run is small: `apostil note-groups` lists only the files with no notes, and the files whose code changed since their notes. Never ask the owner for a commit for this. When the map holds processes, do Steps 4 to 6 after Step 3: notes that are written again can leave a process stale.
+Notes do not need a change. `apostil map` says how many notes the map holds (`notes`) and in how many files (`notedFiles`), and gives a `hint` when code files need notes. When the owner asks for notes, or `apostil map` gives that `hint`, keep the top diagram and the diagrams of the areas and do only Step 3. A second run is small: `apostil note-groups` lists only the files with no notes. The notes of code that changed are updated after each answer of Claude Code (`apostil auto-update`, which `apostil setup` adds), and `apostil note-groups --all` writes them all again. Never ask the owner for a commit for this. When the map holds processes, do Steps 4 to 6 after Step 3: notes that are written again can leave a process stale.
 
 ## Choose which files get notes
 

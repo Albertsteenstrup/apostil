@@ -125,7 +125,7 @@ export function linesNow(note: Note, code: string[], lines: string[]): [number, 
 }
 
 /** Where the lines of a note stood at its save, as an index from 0 in the text now: for a note in a cell, its lines in that cell now, so that the nearest cell counts when its text is there twice. */
-function nearLine(note: Note, lines: string[]): number {
+export function nearLine(note: Note, lines: string[]): number {
   if (note.cell === undefined) return note.lines[0] - 1;
   const found = placeInCell(cellsOfText(lines), note.file, note.cell, note.lines);
   return 'lines' in found ? found.lines[0] - 1 : 0;
